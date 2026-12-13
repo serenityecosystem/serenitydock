@@ -1,0 +1,49 @@
+[workspace]
+resolver = "3"
+members = ["crates/sd-core", "crates/sd-log", "crates/sd-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+authors = ["Hello Serenity"]
+repository = "https://github.com/serenityecosystem/serenitydock"
+publish = false
+
+[workspace.dependencies]
+sd-core = { path = "crates/sd-core" }
+sd-log = { path = "crates/sd-log" }
+
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "env-filter", "ansi"] }
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+# Every unsafe block outside tests carries a `// SAFETY:` note. Unsafe code is
+# only allowed in the crates that talk to Win32 (sd-win, sd-render from phase 2).
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+dbg_macro = "deny"
+todo = "deny"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = 3
+# Unwind, not abort: the panic hook must be able to put the Windows taskbar back.
+panic = "unwind"
+strip = "symbols"
+debug = false
+
+[profile.dev]
+debug = "line-tables-only"

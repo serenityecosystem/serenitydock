@@ -1,0 +1,7 @@
+Serenity Dock
+Copyright 2026 Serenity Dock contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party components are listed with their licenses in the Cargo.lock
+dependency graph; run `cargo tree` or `cargo about` to produce a full report.

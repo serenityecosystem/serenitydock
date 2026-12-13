@@ -1,0 +1,23 @@
+# Build output
+/target/
+/dist/
+*.pdb
+
+# Portable-mode data and logs created when running from the repo
+/data/
+*.log
+serenitydock.portable
+
+# Editors and OS
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Release packaging leftovers
+*.zip
+*.sha256
