@@ -18,8 +18,8 @@ Status sebuah fase diubah di dalam PR fase itu sendiri, dan PR baru di-merge set
 | 3 | Taskbar | Selesai |
 | 4a | Sensor bawaan | Selesai |
 | 4b | Helper LibreHardwareMonitor | Selesai |
-| 5 | Panel indikator di notch | Berikutnya |
-| 6 | Pengaturan, tray, autostart, multi-monitor | Direncanakan |
+| 5 | Panel indikator di notch | Selesai |
+| 6 | Pengaturan, tray, autostart, multi-monitor | Berikutnya |
 | 7 | Uji ketahanan dan rilis 1.0 | Direncanakan |
 
 ## 0. Arsitektur: Selesai
@@ -63,11 +63,14 @@ Stack Rust native, pembagian crate, model thread, dan desain sensor di [SENSORS.
 - `--install-helper` mendaftarkan scheduled task dengan persetujuan administrator satu kali; aplikasi menjalankannya saat dibutuhkan.
 - Butuh driver PawnIO untuk sensor CPU dan motherboard.
 
-## 5. Panel indikator di notch: Berikutnya
+## 5. Panel indikator di notch: Selesai
 
-Indikator dikelompokkan per CPU, GPU, memori dan jaringan, serta daya, dengan grafik riwayat kecil.
+- Tiga tingkat: pil (jam), ringkas (jam, tanggal, baris ringkasan), panel (semua indikator).
+- Panel mengelompokkan kotak per CPU, GPU, memori dan jaringan, serta daya. Setiap kotak berisi nilai, grafik satu menit, dan sakelar.
+- Menyentuh kotak menyalakan atau mematikan indikator itu; perubahan langsung berlaku dan tersimpan ke `config.toml` sesaat kemudian.
+- Nilai estimasi ditandai ≈. Di mode sentuh setiap kotak minimal 44 px.
 
-## 6. Pengaturan, tray, autostart, multi-monitor: Direncanakan
+## 6. Pengaturan, tray, autostart, multi-monitor: Berikutnya
 
 Jendela pengaturan, ikon tray, start with Windows, area tray di bar untuk mode `hidden`, bar di setiap monitor, deteksi sentuh otomatis.
 

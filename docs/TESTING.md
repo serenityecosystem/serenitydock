@@ -23,7 +23,36 @@ cargo test -p sd-win --test surfaces -- --ignored --test-threads=1
 
 Test sensor yang memeriksa kebocoran handle (`counters_open_and_close_without_leaking_handles`, 1000 siklus query PDH) berjalan otomatis di CI Windows.
 
-## Checklist manual Fase 4b
+## Checklist manual Fase 5
+
+Jalankan `cargo run --release`. Untuk mode sentuh, set `touch.mode = "always"` di `config.toml`.
+
+**Tiga tingkat**
+- [ ] Notch tertutup berbentuk pil berisi jam.
+- [ ] Sorot notch: terbuka ke tampilan ringkas (jam, tanggal, baris CPU, GPU, RAM).
+- [ ] Klik notch yang terbuka: melebar menjadi panel dengan empat baris (CPU, GPU, Memori dan jaringan, Daya).
+- [ ] Animasi ringkas ke panel mulus, tulisan tidak saling tumpuk.
+- [ ] Klik baris atas panel (jam): kembali ke tampilan ringkas.
+- [ ] Jauhkan kursor dari notch: kembali menjadi pil.
+
+**Isi panel**
+- [ ] Setiap kotak berisi nama, nilai, dan sakelar; nilai sama dengan `sd-probe`.
+- [ ] Grafik di tiap kotak bertambah panjang setiap detik selama notch terbuka.
+- [ ] Kipas CPU dan Daya diawali tanda ≈ (estimasi).
+- [ ] Kotak yang disorot berubah warna.
+
+**Sakelar**
+- [ ] Klik kotak "Suhu" di baris CPU: sakelar mati, nilai menjadi "Mati", grafik hilang. Baris CPU di tampilan ringkas tidak lagi menampilkan suhu.
+- [ ] Sekitar satu detik kemudian `config.toml` berisi `cpu_temp = false`.
+- [ ] Klik lagi: menyala, nilai kembali.
+- [ ] Matikan semua indikator: tampilan ringkas menulis "Semua indikator dimatikan. Klik untuk menyalakan."
+- [ ] Keluar dari aplikasi tepat setelah menekan sakelar, lalu jalankan lagi: perubahan tetap tersimpan.
+
+**Sentuh** (`touch.mode = "always"`)
+- [ ] Ketuk pil: ringkas. Ketuk lagi: panel. Ketuk baris atas: kembali ke ringkas (atau langsung menutup kalau `notch.expand_on_hover = false`).
+- [ ] Kotak cukup besar untuk jari.
+
+
 
 Persiapan, sekali saja:
 

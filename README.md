@@ -18,7 +18,7 @@ A dynamic notch and taskbar for Windows 10 and 11, written in native Rust.
 </div>
 
 > [!NOTE]
-> Work in progress: phase 4b of 7 is done. See the [roadmap](docs/ROADMAP.md).
+> Work in progress: phase 5 of 7 is done. See the [roadmap](docs/ROADMAP.md).
 
 ## Features
 
@@ -32,7 +32,7 @@ A dynamic notch and taskbar for Windows 10 and 11, written in native Rust.
 | Touch sizing | Available |
 | CPU load and clock, GPU (NVIDIA), RAM, network, battery power | Available |
 | CPU temperature and fans, AMD and Intel GPUs, desktop power draw (hardware helper) | Available |
-| Grouped indicator panel in the notch | Phase 5 |
+| Indicator panel in the notch: grouped tiles, one-minute graphs, tap to turn each indicator on or off | Available |
 | Settings window, tray icon, start with Windows, multiple monitors | Phase 6 |
 
 ## Requirements
@@ -77,7 +77,10 @@ target\release\serenitydock.exe --install-helper
 | Click the dot grid on the left | Open the Start menu |
 | Right-click an app | New window, pin or unpin, close |
 | Right-click empty space or the notch | Open settings, quit |
-| Hover or tap the notch | Show clock, date and hardware readings |
+| Hover or tap the notch | Show clock, date and a summary of the readings |
+| Click or tap the open notch | Open the indicator panel |
+| Tap a tile in the panel | Turn that indicator on or off (saved automatically) |
+| Click the panel's top row, or move the pointer away | Close the panel |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> | Quit and restore the Windows taskbar |
 
 The bar and notch hide while a fullscreen app is in front.
@@ -123,8 +126,8 @@ Logs: `%LOCALAPPDATA%\SerenityDock\logs\`. Portable mode: put an empty file name
 | 0–3 | Architecture, foundation, rendering, taskbar | Done |
 | 4a | Built-in sensors | Done |
 | 4b | LibreHardwareMonitor helper | Done |
-| 5 | Indicator panel in the notch | Next |
-| 6 | Settings, tray, autostart, multiple monitors | Planned |
+| 5 | Indicator panel in the notch | Done |
+| 6 | Settings, tray, autostart, multiple monitors | Next |
 | 7 | Hardening and 1.0 release | Planned |
 
 Details: [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -140,5 +143,7 @@ cargo test --workspace
 `crates/sd-core` holds the OS-independent logic, `crates/sd-sensors` the sensor chain and helper protocol, `crates/sd-win` all Windows API code (the only crate with `unsafe`), `crates/sd-app` the executable, and `helper/` the .NET hardware helper (`dotnet test helper/SerenityDock.HwHelper.Tests`). See [architecture](docs/ARCHITECTURE.md), [sensors](docs/SENSORS.md) and [testing](docs/TESTING.md).
 
 ## License
+
+© 2026 Serenity Creative Labs, part of Serenity Ecosystem.
 
 [Apache License 2.0](LICENSE). Serenity Dock is an independent project by [serenityecosystem](https://github.com/serenityecosystem), written from scratch. The hardware helper uses LibreHardwareMonitorLib under the MPL-2.0; see [NOTICE](NOTICE).

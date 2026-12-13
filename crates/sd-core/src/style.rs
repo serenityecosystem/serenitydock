@@ -2,6 +2,7 @@
 
 use crate::config::{Appearance, Settings, Theme, TouchMode};
 use crate::geometry::BarLayout;
+use crate::notch::PanelSizes;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rgba {
@@ -104,6 +105,8 @@ pub struct Metrics {
     pub icon_gap: f64,
     pub notch_collapsed: (f64, f64),
     pub notch_expanded: (f64, f64),
+    /// The indicator panel, the notch's largest stage.
+    pub notch_panel: (f64, f64),
     pub notch_top_margin: f64,
 }
 
@@ -130,6 +133,7 @@ impl Metrics {
                 icon_gap: 12.0,
                 notch_collapsed: (220.0, 44.0),
                 notch_expanded: (520.0, 228.0),
+                notch_panel: PanelSizes::TOUCH.size(),
                 notch_top_margin: 6.0,
             }
         } else {
@@ -144,6 +148,7 @@ impl Metrics {
                 icon_gap: 6.0,
                 notch_collapsed: (180.0, 34.0),
                 notch_expanded: (460.0, 192.0),
+                notch_panel: PanelSizes::MOUSE.size(),
                 notch_top_margin: 6.0,
             }
         }
@@ -200,6 +205,9 @@ mod tests {
         assert!(touch.icon > mouse.icon);
         assert!(touch.icon_gap > mouse.icon_gap);
         assert!(touch.notch_collapsed.1 >= TOUCH_MIN_TARGET);
+        for m in [touch, Metrics::new(&Settings::default(), false)] {
+            assert!(m.notch_panel.0 > m.notch_expanded.0 && m.notch_panel.1 > m.notch_expanded.1);
+        }
     }
 
     #[test]

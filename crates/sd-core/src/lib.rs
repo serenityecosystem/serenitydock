@@ -10,6 +10,7 @@ pub mod backdrop;
 pub mod config;
 pub mod debounce;
 pub mod geometry;
+pub mod notch;
 pub mod paths;
 pub mod sensor;
 pub mod spring;

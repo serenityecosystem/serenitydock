@@ -4,6 +4,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/), versions follow [SemVer
 
 ## [Unreleased]
 
+### Changed
+- Pemegang hak cipta di LICENSE, NOTICE, README, dan helper: © 2026 Serenity Creative Labs, part of Serenity Ecosystem.
+
+### Added (Fase 5)
+- Notch tiga tingkat: pil, ringkas, dan panel indikator (`sd-core::notch`, dengan uji tata letak dan hit test).
+- Panel: kotak per kategori dengan nilai, grafik satu menit, dan sakelar. Ketuk kotak untuk menyalakan atau mematikan indikator; disimpan otomatis.
+- Nilai estimasi ditandai ≈ di panel.
+- `gfx::graph` dan `gfx::stroke_rounded`; teks rata kanan.
+
 ### Added (Fase 4b)
 - Helper perangkat keras .NET 8 (`helper/`) berbasis LibreHardwareMonitorLib 0.9.6: suhu CPU, kipas CPU, GPU AMD dan Intel, daya total.
 - Protokol app-helper di `sd-sensors::helper`: shared memory dengan seqlock, pipe kontrol, vektor emas yang diuji di Rust dan C#.
