@@ -1,6 +1,6 @@
 # Modul sensor
 
-Status: desain disetujui, implementasi di Fase 4a (Prioritas 1) dan 4b (Prioritas 2).
+Status: Prioritas 1 selesai di Fase 4a (`crates/sd-sensors`, `crates/sd-win/src/sensors.rs`). Prioritas 2 dikerjakan di Fase 4b.
 
 ## Prinsip
 
@@ -15,7 +15,7 @@ Status: desain disetujui, implementasi di Fase 4a (Prioritas 1) dan 4b (Priorita
 |---|---|---|---|
 | CPU load | sysinfo → PDH `% Processor Utility` | | `None` |
 | CPU clock | PDH `% Processor Performance` × `Processor Frequency` | LHM | `None` |
-| CPU temp | | LHM (package/Tctl) | PDH Thermal Zone (label "zona ACPI") → `None` |
+| CPU temp | | LHM (package/Tctl) | PDH Thermal Zone (sumber "ACPI zone", ditandai estimasi) → `None` |
 | CPU fan | | LHM (motherboard Super I/O) | `None` |
 | GPU temp / load / clock / fan | NVML (NVIDIA) | LHM (AMD, Intel) | PDH GPU Engine untuk load → `None` |
 | RAM load | sysinfo | | |
@@ -24,7 +24,7 @@ Status: desain disetujui, implementasi di Fase 4a (Prioritas 1) dan 4b (Priorita
 
 sysinfo hanya dipakai untuk `refresh_cpu_usage`, `refresh_memory`, dan `Networks::refresh`. `Components` tidak dipakai karena di Windows ia membaca lewat WMI.
 
-NVML dimuat saat runtime (`nvml.dll` dari driver). Kalau driver hanya melaporkan kecepatan kipas dalam persen, RPM tetap `None`; persentase tidak dikonversi ke RPM karangan.
+NVML dimuat saat runtime (`nvml.dll` dari driver) dan membaca GPU pertama. Kalau driver hanya melaporkan kecepatan kipas dalam persen, RPM tetap `None`; persentase tidak dikonversi ke RPM karangan.
 
 ## Model data
 
@@ -48,12 +48,14 @@ pub trait Provider: Send {
 - `ProviderError::Transient`: setelah 3 kegagalan beruntun, provider diberi jeda 5 s, lalu berlipat dua sampai maksimal 5 menit. Satu keberhasilan mereset hitungan.
 - `sample()` dibungkus `catch_unwind`. Panic membuat provider dimatikan untuk sesi tersebut dan dicatat ke log.
 
+Urutan rantai di kode: NVML, sysinfo, baterai, helper LHM, performance counter, zona termal ACPI.
+
 ## Thread dan channel
 
 - Interval default 1000 ms, dibatasi 500 sampai 5000 ms.
-- **Ke UI:** `sync_channel(1)` + `try_send`. Kalau slot masih terisi, snapshot baru menggantikan yang lama, lalu satu `PostMessageW` (digabung lewat `AtomicBool`) membangunkan thread UI.
+- **Ke UI:** `sync_channel(1)` + `try_send`. Kalau UI belum mengambil snapshot sebelumnya, snapshot baru dibuang; setelah terkirim, satu `PostMessageW` membangunkan thread UI.
 - **Dari UI:** channel `bounded(8)` untuk `SetEnabled(SensorSet)`, `SetInterval`, `Pause`, `Resume`, dan `Shutdown`.
-- Polling berhenti saat layar mati, sesi terkunci, atau tidak ada indikator yang terlihat.
+- Thread mulai dalam keadaan jeda. Di Fase 4a polling hanya berjalan selama notch terbuka; saat jeda, semua provider melepas resource-nya.
 - Riwayat untuk sparkline: ring buffer 120 sampel per indikator di sisi UI, ukurannya tetap.
 
 ## Prioritas 2: helper LibreHardwareMonitor
@@ -86,3 +88,4 @@ Proses .NET terpisah (`helper/`) yang memakai LibreHardwareMonitorLib (MPL-2.0).
 - Windows CI: buka-tutup PDH 1000× dengan `GetProcessHandleCount` stabil; NVML tidak ada menghasilkan `Unavailable`; roundtrip SHM + pipe dengan helper palsu di Rust.
 - Helper: `dotnet build` dan xUnit untuk writer seqlock.
 - Manual: `sd-probe` mencetak setiap indikator beserta sumbernya di PC pengguna.
+- Panic di thread sensor ditangkap dan provider-nya dimatikan; panic hook aplikasi mengenali thread `sd-sensors` dan tidak memulihkan taskbar untuk panic semacam itu.

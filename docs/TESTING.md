@@ -21,6 +21,25 @@ cargo test -p sd-win --test surfaces -- --ignored --test-threads=1
 | `every_backdrop_mode_applies_and_draws` | keempat backdrop bisa dipasang dan teks bisa digambar tanpa error |
 | `surfaces_do_not_leak_handles_or_gdi_objects` | 25 siklus buat-pakai-hapus jendela + surface; jumlah handle kernel, objek GDI, dan objek USER harus tetap datar |
 
+Test sensor yang memeriksa kebocoran handle (`counters_open_and_close_without_leaking_handles`, 1000 siklus query PDH) berjalan otomatis di CI Windows.
+
+## Checklist manual Fase 4a
+
+**sd-probe**
+- [ ] `cargo run --release -p sd-probe` menampilkan tabel 12 indikator. Kirim hasilnya: dari tabel itu terlihat sumber mana yang bekerja di PC Anda.
+- [ ] Beban CPU, RAM, upload, dan download terisi (sumber sysinfo).
+- [ ] Clock CPU terisi (sumber PDH).
+- [ ] Dengan GPU NVIDIA: suhu, beban, dan clock GPU terisi (sumber NVML). RPM kipas terisi kalau driver 535 atau lebih baru dan kipasnya sedang berputar.
+- [ ] Tanpa GPU NVIDIA: beban GPU tetap terisi (sumber PDH); suhu, clock, dan kipas GPU kosong.
+- [ ] Laptop tanpa charger: Power terisi (sumber battery). Dengan charger: kosong.
+
+**Notch**
+- [ ] Buka notch: setelah sekitar satu detik, dua baris indikator muncul di bawah tanggal dan diperbarui tiap detik.
+- [ ] `[sensors.indicators]` dengan `cpu_load = false`: nilai CPU hilang dari notch.
+- [ ] Semua indikator `false`: notch menulis "Semua indikator dimatikan".
+- [ ] `sensors.interval_ms = 3000`: nilai berubah tiap tiga detik.
+- [ ] Notch tertutup: Task Manager menunjukkan CPU `serenitydock.exe` kembali 0%.
+
 ## Checklist manual Fase 3
 
 Jalankan `cargo run --release`. Sebelum mulai, catat posisi ikon desktop dan setelan taskbar Windows Anda (Settings › Personalization › Taskbar).

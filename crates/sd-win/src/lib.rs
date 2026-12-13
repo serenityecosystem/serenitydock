@@ -29,6 +29,8 @@ pub mod monitor;
 #[cfg(windows)]
 pub mod os;
 #[cfg(windows)]
+pub mod sensors;
+#[cfg(windows)]
 pub mod shell;
 #[cfg(windows)]
 pub mod single_instance;

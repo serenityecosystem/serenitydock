@@ -1,102 +1,75 @@
 # Roadmap
 
-## Cara membaca status
+**English** · [Bahasa Indonesia](ROADMAP.id.md)
 
-| Status | Arti |
+| Status | Meaning |
 |---|---|
-| **Selesai** | Kode fase ini sudah ada di `main`, CI hijau, dan checklist manualnya lolos |
-| **Berikutnya** | Fase yang akan dikerjakan setelah ini |
-| **Direncanakan** | Belum dimulai |
+| **Done** | Merged into `main`, CI green, manual checklist passed |
+| **Next** | The phase being worked on now |
+| **Planned** | Not started |
 
-Status sebuah fase diubah di dalam PR fase itu sendiri. PR baru di-merge setelah CI hijau dan checklist di [TESTING.md](TESTING.md) lolos di PC sungguhan. Kalau uji manual menemukan masalah, perbaikannya masuk ke PR yang sama sebelum merge. Dengan begitu, isi roadmap di `main` selalu sama dengan kondisi kode di `main`.
+A phase's status changes inside that phase's own pull request, which is merged only after CI and the [manual checklist](TESTING.md) pass. What `main` says is therefore always true for `main`.
 
-## Ringkasan
-
-| Fase | Isi | Status |
+| Phase | Scope | Status |
 |:--:|---|:--:|
-| 0 | Bedah referensi dan rancangan arsitektur | Selesai |
-| 1 | Fondasi | Selesai |
-| 2 | Jendela dan render | Selesai |
-| 3 | Taskbar | Selesai |
-| 4a | Sensor Prioritas 1 | Berikutnya |
-| 4b | Sensor Prioritas 2 | Direncanakan |
-| 5 | Panel indikator di notch | Direncanakan |
-| 6 | Pengaturan, tray, autostart, multi-monitor | Direncanakan |
-| 7 | Uji ketahanan dan rilis 1.0 | Direncanakan |
+| 0 | Architecture | Done |
+| 1 | Foundation | Done |
+| 2 | Windows and rendering | Done |
+| 3 | Taskbar | Done |
+| 4a | Built-in sensors | Done |
+| 4b | LibreHardwareMonitor helper | Next |
+| 5 | Indicator panel in the notch | Planned |
+| 6 | Settings, tray, autostart, multiple monitors | Planned |
+| 7 | Hardening and 1.0 release | Planned |
 
----
+## 0. Architecture: Done
 
-### Fase 0. Bedah referensi dan arsitektur
+Native Rust stack, crate layout, threading model and the sensor design in [SENSORS.md](SENSORS.md).
 
-**Selesai.** Nectar, Lucent, dan Windhawk dipelajari sebagai referensi teknis. Hasilnya: stack Rust native penuh, pembagian crate, model thread, dan desain modul sensor ([SENSORS.md](SENSORS.md)).
+## 1. Foundation: Done
 
-### Fase 1. Fondasi
+- Cargo workspace with shared lint rules.
+- `config.toml` with schema version, migrations, value clamping, atomic save and corrupt-file quarantine.
+- Size-capped rotating log.
+- CI on Windows x64, Windows ARM64 and Linux; release workflow.
 
-**Selesai.**
-- Workspace Cargo dengan aturan lint bersama.
-- `config.toml`: skema, migrasi, koreksi nilai, simpan atomik, karantina file rusak.
-- Log berotasi dengan batas ukuran.
-- CI untuk Windows x64, Windows ARM64, dan Linux; workflow rilis.
+## 2. Windows and rendering: Done
 
-**Syarat selesai:** test skema, migrasi, penyimpanan, dan rotasi log; smoke test binary.
+- Bar and notch drawn with Windows.UI.Composition and Direct2D.
+- Mica, Acrylic, Glass and Solid backdrops; adjustable opacity, blur and corner radius.
+- Spring animation for the notch; clock and date in the user's locale.
+- `config.toml` reloads while the app runs.
 
-### Fase 2. Jendela dan render
+## 3. Taskbar: Done
 
-**Selesai.**
-- Bar dan notch sebagai jendela composition: Windows.UI.Composition dan Direct2D.
-- Backdrop Mica, Acrylic, Glass, Solid; opasitas, blur, dan radius sudut yang bisa diatur.
-- Animasi pegas pada notch; jam dan tanggal sesuai locale.
-- Muat ulang `config.toml` saat file berubah.
+- Pinned apps and open windows, grouped per app; Windows pins imported on first start.
+- Click to open, focus, minimize or cycle windows; right-click menus.
+- AppBar registration so maximized windows stop above the bar.
+- Windows taskbar side by side, auto-hidden or hidden, restored on quit, crash, sign-out, Explorer restart, emergency hotkey and `--restore-taskbar`.
+- Bar and notch hide behind fullscreen apps.
+- Primary monitor only; multiple monitors moved to phase 6.
 
-**Syarat selesai:** test geometri, pegas, dan resolusi backdrop; test runtime kebocoran handle dan GDI; checklist manual Fase 2.
+## 4a. Built-in sensors: Done
 
-### Fase 3. Taskbar
+- `sd-sensors`: provider chain, circuit breaker, polling thread, bounded channels.
+- sysinfo (CPU load, RAM, network), NVML (NVIDIA temperature, load, clock, fan RPM), performance counters (CPU clock, other GPUs' load), ACPI thermal zone (CPU temperature fallback), battery (power while unplugged).
+- Per-indicator switches; polling only while the notch is open.
+- `sd-probe` diagnostic tool.
 
-**Selesai.**
-- Aplikasi tersemat dan jendela yang sedang terbuka, dikelompokkan per aplikasi.
-- Pin bawaan Windows disalin saat pertama kali dijalankan.
-- Klik untuk membuka, membawa ke depan, meminimalkan, atau beralih jendela.
-- Menu klik kanan: jendela baru, sematkan atau lepas, tutup, pengaturan, keluar.
-- AppBar: jendela maximize berhenti di atas bar.
-- Taskbar Windows: berdampingan, auto-hide, atau disembunyikan, dengan pemulihan saat keluar, crash, logoff, Explorer restart, hotkey darurat, dan `--restore-taskbar`.
-- Bar dan notch bersembunyi saat ada aplikasi layar penuh.
+## 4b. LibreHardwareMonitor helper: Next
 
-**Batasan:** hanya monitor utama; multi-monitor dipindah ke Fase 6.
+- .NET helper for CPU temperature and fans, motherboard fans, CPU power and AMD or Intel GPUs.
+- Data through shared memory with a seqlock, control through a named pipe, no WMI.
+- Installed once as a scheduled task with administrator consent.
 
-**Syarat selesai:** test aturan jendela, pengelompokan, tata letak tombol, aksi klik, band AppBar, dan backup taskbar; checklist manual Fase 3.
+## 5. Indicator panel in the notch: Planned
 
-### Fase 4a. Sensor Prioritas 1
+Indicators grouped by CPU, GPU, memory and network, and power, with small history graphs.
 
-**Berikutnya.**
-- Crate `sd-sensors`: trait provider, resolver, circuit breaker, thread polling, channel berkapasitas tetap.
-- Provider native: sysinfo (CPU load, RAM, jaringan), NVML (GPU NVIDIA), PDH (clock CPU, load GPU lain), baterai (daya saat discharge).
-- Sakelar per indikator dari `[sensors.indicators]`.
-- Alat diagnosis `sd-probe`.
+## 6. Settings, tray, autostart, multiple monitors: Planned
 
-**Syarat selesai:** test dengan provider tiruan (urutan fallback, breaker, batas interval); jumlah handle stabil setelah 1000 siklus di Windows; laporan `sd-probe` dari PC pengguna.
+Settings window, tray icon, start with Windows, a tray area in the bar for `hidden` mode, a bar on every monitor, automatic touch detection.
 
-### Fase 4b. Sensor Prioritas 2
+## 7. Hardening and 1.0 release: Planned
 
-**Direncanakan.**
-- Helper .NET berbasis LibreHardwareMonitor untuk suhu dan kipas CPU, kipas motherboard, daya CPU, dan GPU AMD atau Intel.
-- Data lewat shared memory dengan seqlock; kontrol lewat named pipe. Tanpa WMI.
-- Pemasangan helper sebagai Scheduled Task dengan izin admin satu kali.
-
-**Syarat selesai:** test protokol dengan writer tiruan; heartbeat basi menghasilkan nilai kosong; test helper dengan xUnit.
-
-### Fase 5. Panel indikator di notch
-
-**Direncanakan.** Notch menampilkan indikator yang dikelompokkan per kategori (CPU, GPU, memori dan jaringan, daya), dengan grafik kecil dari riwayat singkat.
-
-### Fase 6. Pengaturan, tray, autostart, multi-monitor
-
-**Direncanakan.**
-- Jendela pengaturan dengan sakelar dan slider.
-- Ikon di system tray dan opsi Start with Windows.
-- Area tray dan jam di bar untuk mode `hidden`.
-- Bar di setiap monitor.
-- Deteksi otomatis input sentuh.
-
-### Fase 7. Uji ketahanan dan rilis 1.0
-
-**Direncanakan.** Soak test 24 jam (memori, handle, objek GDI harus datar), uji kegagalan, installer MSI dan zip portabel, rilis 1.0.
+24-hour soak test with flat memory, handle and GDI counts; failure injection; MSI installer and portable zip.

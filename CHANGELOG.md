@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/), versions follow [SemVer
 
 ## [Unreleased]
 
+### Added (Fase 4a)
+- Crate `sd-sensors`: rantai provider, circuit breaker, thread polling dengan channel berkapasitas tetap, riwayat berukuran tetap, format nilai.
+- Provider sysinfo (beban CPU, RAM, jaringan), NVML (GPU NVIDIA), performance counter (clock CPU, beban GPU lain), zona termal ACPI, baterai.
+- Notch yang terbuka menampilkan indikator yang aktif; polling hanya saat notch terbuka.
+- Alat `sd-probe`.
+
+### Changed
+- README dan roadmap dalam bahasa Inggris (`README.md`, `docs/ROADMAP.md`) dan Indonesia (`README.id.md`, `docs/ROADMAP.id.md`).
+- Logo baru; owner dan author `serenityecosystem`.
+
 ### Added (Fase 3)
 - Bar berisi aplikasi tersemat dan jendela yang terbuka, dikelompokkan per aplikasi, dengan ikon dari shell Windows.
 - Pin taskbar Windows disalin saat pertama kali dijalankan.

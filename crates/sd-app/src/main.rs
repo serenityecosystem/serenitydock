@@ -207,8 +207,13 @@ fn describe(report: &LoadReport) -> String {
 fn install_panic_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        // A panic on the sensor thread is caught and the provider disabled;
+        // the app keeps running, so the taskbar must stay as it is.
+        let contained = std::thread::current().name() == Some(sd_sensors::worker::THREAD_NAME);
         #[cfg(windows)]
-        sd_win::taskbar::restore_all();
+        if !contained {
+            sd_win::taskbar::restore_all();
+        }
         let location = info
             .location()
             .map(|l| format!("{}:{}", l.file(), l.line()))
@@ -219,7 +224,7 @@ fn install_panic_hook() {
             .map(|s| (*s).to_owned())
             .or_else(|| info.payload().downcast_ref::<String>().cloned())
             .unwrap_or_else(|| "non-string panic payload".into());
-        tracing::error!(%location, %message, "panic");
+        tracing::error!(%location, %message, contained, "panic");
         previous(info);
     }));
 }

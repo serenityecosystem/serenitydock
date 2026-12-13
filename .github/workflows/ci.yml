@@ -39,7 +39,7 @@ jobs:
           # into sd-core and sd-log.
           - name: Linux core
             os: ubuntu-latest
-            packages: -p sd-core -p sd-log -p sd-win -p sd-app
+            packages: -p sd-core -p sd-log -p sd-sensors -p sd-win -p sd-app -p sd-probe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -61,4 +61,4 @@ jobs:
         with:
           targets: aarch64-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked --target aarch64-pc-windows-msvc
+      - run: cargo build --release --locked --workspace --target aarch64-pc-windows-msvc

@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 sd-core.workspace = true
 sd-log.workspace = true
+sd-sensors.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

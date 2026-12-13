@@ -39,7 +39,7 @@ Animasi: spring di `sd-core::spring` dihitung di thread UI hanya selama ada gera
 ```text
 sd-app ──► sd-win ──► windows crate
    │          │
-   ├──► sd-sensors (Fase 4)
+   ├──► sd-sensors
    ├──► sd-log
    ▼          ▼
         sd-core  (tanpa unsafe, tanpa Win32)
@@ -49,8 +49,8 @@ sd-app ──► sd-win ──► windows crate
 |---|---|---|
 | `sd-core` | skema pengaturan, migrasi, penyimpanan atomik, debounce, ID sensor, geometri murni | dilarang |
 | `sd-log` | subscriber `tracing`, file log berotasi | dilarang |
-| `sd-sensors` (4a) | trait provider, resolver, circuit breaker, scheduler | dilarang |
-| `sd-win` | jendela, composition, teks, DWM, info OS, AppBar, taskbar Windows, pelacak jendela, ikon, menu; nanti PDH, NVML, SHM, tray, autostart | boleh, wajib `// SAFETY:` |
+| `sd-sensors` | model bacaan, trait provider, rantai dan circuit breaker, thread polling, provider sysinfo dan NVML | dilarang |
+| `sd-win` | jendela, composition, teks, DWM, info OS, AppBar, taskbar Windows, pelacak jendela, ikon, menu; provider PDH dan baterai; nanti SHM, tray, autostart | boleh, wajib `// SAFETY:` |
 | `sd-app` | message loop, wiring thread, CLI | hanya lewat crate di atas |
 
 Arah dependensi selalu ke dalam: `sd-core` tidak tahu apa-apa tentang Windows, jadi semua logika yang bisa diuji tanpa OS diletakkan di sana.

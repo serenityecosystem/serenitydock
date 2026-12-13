@@ -1,0 +1,20 @@
+[package]
+name = "sd-probe"
+description = "Prints every hardware indicator Serenity Dock can read on this machine, and where it comes from."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+sd-core.workspace = true
+sd-sensors.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+sd-win.workspace = true
+
+[lints]
+workspace = true
