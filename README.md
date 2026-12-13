@@ -1,4 +1,4 @@
-﻿# Serenity Dock
+# Serenity Dock
 
 Dynamic Notch dan taskbar modern untuk Windows 10 dan 11, ditulis dalam Rust native tanpa WebView. Satu aplikasi ringan yang menampilkan aplikasi tersemat dan jendela yang sedang berjalan, memantau suhu, beban, clock, kipas, dan daya perangkat keras secara langsung, dan tetap enak dipakai dengan mouse maupun layar sentuh.
 
@@ -54,7 +54,7 @@ Untuk sementara (sampai ikon tray hadir di Fase 6), **klik kanan pada bar atau n
 
 ## Pengaturan
 
-Semua pengaturan disimpan otomatis di `%APPDATA%\SerenityDock\config.toml`. File ini boleh diedit manual, dan perubahannya langsung diterapkan ke aplikasi yang sedang berjalan dalam Â±1 detik.
+Semua pengaturan disimpan otomatis di `%APPDATA%\SerenityDock\config.toml`. File ini boleh diedit manual, dan perubahannya langsung diterapkan ke aplikasi yang sedang berjalan dalam ±1 detik.
 
 - Nilai di luar batas dikoreksi saat dimuat, misalnya `opacity = 7` menjadi `1.0`.
 - File yang rusak dipindahkan ke `config.corrupt-<waktu>.toml` (tiga salinan terakhir disimpan), lalu aplikasi memakai nilai default.
@@ -67,8 +67,8 @@ Cuplikan:
 ```toml
 [appearance]
 backdrop = "glass"      # mica | acrylic | glass | solid
-opacity = 0.72          # 0.0 â€“ 1.0
-blur = 40.0             # 0 â€“ 100, hanya untuk "glass"
+opacity = 0.72          # 0.0 – 1.0
+blur = 40.0             # 0 – 100, hanya untuk "glass"
 corner_radius = 12.0
 
 [taskbar]
@@ -76,7 +76,7 @@ native_taskbar = "coexist"   # coexist | auto_hide | hidden
 reserve_space = true
 
 [sensors]
-interval_ms = 1000           # 500 â€“ 5000
+interval_ms = 1000           # 500 – 5000
 
 [sensors.indicators]
 cpu_temp = true
@@ -136,7 +136,7 @@ Get-FileHash .\SerenityDock-*-x64.zip -Algorithm SHA256
 |---|---|---|
 | 0 | Bedah referensi, arsitektur | selesai |
 | 1 | Fondasi: workspace, pengaturan, logging, CI | selesai |
-| 2 | Jendela dan render: Windows.UI.Composition + Direct2D, backdrop, sudut membulat, animasi | uji manual |
+| 2 | Jendela dan render: Windows.UI.Composition + Direct2D, backdrop, sudut membulat, animasi | selesai |
 | 3 | Taskbar: AppBar multi-monitor, mode taskbar bawaan, jendela aktif, aplikasi tersemat | berikutnya |
 | 4a | Sensor Prioritas 1: sysinfo, NVML, PDH, baterai | |
 | 4b | Sensor Prioritas 2: helper LibreHardwareMonitor lewat shared memory + named pipe | |
