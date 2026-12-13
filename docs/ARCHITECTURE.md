@@ -3,7 +3,7 @@
 ## Tujuan teknis
 
 - Rust native penuh: `windows` crate untuk Win32/WinRT, Windows.UI.Composition + Direct2D + DirectWrite untuk render, tanpa WebView.
-- Target memori saat diam 25–40 MB dan CPU mendekati nol. Frame hanya dirender saat ada animasi atau data yang berubah.
+- Target memori saat diam 25 sampai 40 MB dan CPU mendekati nol. Frame hanya dirender saat ada animasi atau data yang berubah.
 - Satu kode untuk x64 dan ARM64.
 - Tidak pernah meninggalkan sistem dalam keadaan rusak: taskbar bawaan dan AppBar selalu dipulihkan, termasuk setelah crash atau kill paksa.
 
@@ -27,6 +27,13 @@ Tabel kemampuan per versi Windows ada di `sd-core::backdrop`. Ringkasnya, Window
 
 Animasi: spring di `sd-core::spring` dihitung di thread UI hanya selama ada gerakan. Selama itu loop dipacu oleh `DwmFlush` (satu langkah per vblank); setelah spring diam, loop kembali tidur di `GetMessage`.
 
+## Taskbar
+
+- **Daftar jendela.** WinEvent hook out-of-context (buat, hapus, tampil, sembunyi, judul, minimize, cloak, foreground) hanya menandai bahwa ada perubahan. Daftar jendela dipindai ulang sekali setelah 60 ms tanpa event baru, jadi rentetan event dari browser yang mengganti judul tab tidak memicu puluhan pemindaian.
+- **Identitas aplikasi.** AppUserModelID jendela bila ada (aplikasi Store, Chrome, Terminal), selain itu path executable. Hasilnya di-cache per HWND dan dibuang begitu jendelanya hilang.
+- **AppBar.** Jendela bar sendiri didaftarkan sebagai AppBar. `ABM_SETPOS` hanya dikirim saat band berubah, karena setiap panggilan memaksa Windows mengatur ulang semua jendela maximize. Handle-nya dicatat di `state\appbar.toml` agar start berikutnya bisa membersihkan band yang tertinggal setelah kill paksa.
+- **Taskbar Windows.** State asli dibaca sekali dan ditulis ke `state\taskbar-backup.toml` sebelum perubahan pertama. Pemulihan berjalan tanpa lock dan aman dipanggil berkali-kali: dari menu Keluar, panic hook, `WM_ENDSESSION`, hotkey darurat, start berikutnya, dan `--restore-taskbar`.
+
 ## Lapisan crate
 
 ```text
@@ -43,7 +50,7 @@ sd-app ──► sd-win ──► windows crate
 | `sd-core` | skema pengaturan, migrasi, penyimpanan atomik, debounce, ID sensor, geometri murni | dilarang |
 | `sd-log` | subscriber `tracing`, file log berotasi | dilarang |
 | `sd-sensors` (4a) | trait provider, resolver, circuit breaker, scheduler | dilarang |
-| `sd-win` (2–4) | jendela, composition, teks, DWM, info OS; nanti AppBar, taskbar, pelacak jendela, ikon, PDH, NVML, SHM, tray, autostart | boleh, wajib `// SAFETY:` |
+| `sd-win` | jendela, composition, teks, DWM, info OS, AppBar, taskbar Windows, pelacak jendela, ikon, menu; nanti PDH, NVML, SHM, tray, autostart | boleh, wajib `// SAFETY:` |
 | `sd-app` | message loop, wiring thread, CLI | hanya lewat crate di atas |
 
 Arah dependensi selalu ke dalam: `sd-core` tidak tahu apa-apa tentang Windows, jadi semua logika yang bisa diuji tanpa OS diletakkan di sana.
@@ -54,7 +61,7 @@ Arah dependensi selalu ke dalam: `sd-core` tidak tahu apa-apa tentang Windows, j
 |---|---|
 | UI | jendela taskbar dan notch, input, render. Tidur saat tidak ada perubahan. |
 | Shell | jendela tersembunyi dengan message loop sendiri: AppBar, `TaskbarCreated`, `WM_ENDSESSION`, WinEvent hook, hotkey darurat. Tetap responsif walau UI sibuk. |
-| Sensor | polling 500–5000 ms, hanya untuk indikator aktif. Lihat [SENSORS.md](SENSORS.md). |
+| Sensor | polling 500 sampai 5000 ms, hanya untuk indikator aktif. Lihat [SENSORS.md](SENSORS.md). |
 | Penyimpan | menulis `config.toml` setelah debounce (300 ms diam, paling lama 2 s). |
 
 Komunikasi antar-thread memakai channel berkapasitas tetap ditambah `PostMessageW` untuk membangunkan thread UI. Tidak ada antrean tanpa batas.
@@ -69,20 +76,11 @@ Komunikasi antar-thread memakai channel berkapasitas tetap ditambah `PostMessage
 
 ## Fase dan gerbang verifikasi
 
-Sebuah fase hanya dianggap selesai jika semua gerbang ini lolos:
+Daftar fase, isi, status, dan syarat selesainya ada di [ROADMAP.md](ROADMAP.md). Checklist uji manual per fase ada di [TESTING.md](TESTING.md).
 
-1. `cargo fmt --check`, `cargo clippy -D warnings`, dan `cargo test` hijau di CI untuk Windows x64, Windows ARM64, dan Linux (crate inti).
+Gerbang yang berlaku untuk setiap fase:
+
+1. `cargo fmt --check`, `cargo clippy -D warnings`, dan `cargo test` hijau di CI untuk Windows x64, Windows ARM64, dan Linux.
 2. Unit test untuk logika inti fase tersebut.
-3. Uji jalur error: input rusak, resource tidak ada, dan kegagalan di tengah operasi.
-4. Checklist uji manual di Windows untuk perilaku yang tidak bisa diotomatisasi (posisi jendela, efek DWM, sentuh).
-
-| Fase | Isi | Verifikasi khusus |
-|---|---|---|
-| 1 | Workspace, pengaturan, logging, CI | test skema, migrasi, simpan atomik, karantina file rusak, rotasi log, smoke test binary |
-| 2 | Jendela + render, backdrop, sudut, animasi | test geometri, spring, resolusi backdrop, antrean event; test runtime `surfaces` (handle/GDI datar); checklist di TESTING.md |
-| 3 | Taskbar dan AppBar | test perhitungan band dan filter jendela; uji kill paksa → taskbar pulih saat start berikutnya |
-| 4a | Sensor Prioritas 1 | provider mock, circuit breaker, jumlah handle stabil setelah 1000 siklus |
-| 4b | Sensor Prioritas 2 | writer SHM palsu, seqlock, heartbeat basi, xUnit untuk helper |
-| 5 | Dynamic Notch | test state machine pil/ringkas/panel |
-| 6 | Settings, tray, autostart, sentuh | test kunci registry Run, deteksi mode sentuh |
-| 7 | Hardening dan rilis | soak 24 jam: memori privat, handle, dan objek GDI datar |
+3. Uji jalur error: input rusak, resource tidak ada, kegagalan di tengah operasi.
+4. Checklist manual di PC Windows sungguhan.

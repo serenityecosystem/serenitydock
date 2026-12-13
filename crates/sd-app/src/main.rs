@@ -60,6 +60,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         cli::Command::CheckConfig => check_config(&paths),
+        cli::Command::RestoreTaskbar => restore_taskbar(&paths),
         cli::Command::Headless => {
             let _ = startup(&paths);
             tracing::info!("headless start finished");
@@ -72,7 +73,23 @@ fn main() -> ExitCode {
 #[cfg(windows)]
 fn run(paths: &AppPaths) -> ExitCode {
     let (store, settings) = startup(paths);
-    shell::run(store, settings)
+    shell::run(store, settings, paths.state_dir.clone())
+}
+
+#[cfg(windows)]
+fn restore_taskbar(paths: &AppPaths) -> ExitCode {
+    if sd_win::taskbar::restore_from_backup(&paths.state_dir) {
+        println!("Windows taskbar restored to its saved state.");
+    } else {
+        println!("No saved taskbar state; made sure the Windows taskbar is visible.");
+    }
+    ExitCode::SUCCESS
+}
+
+#[cfg(not(windows))]
+fn restore_taskbar(_paths: &AppPaths) -> ExitCode {
+    eprintln!("--restore-taskbar only applies on Windows.");
+    ExitCode::FAILURE
 }
 
 #[cfg(not(windows))]
@@ -185,11 +202,13 @@ fn describe(report: &LoadReport) -> String {
     }
 }
 
-/// Log panics before the default hook prints them. Phase 3 extends this to put
-/// the Windows taskbar and AppBar state back.
+/// On panic: give the screen space back and restore the Windows taskbar
+/// first (lock-free, cannot fail), then log, then run the default hook.
 fn install_panic_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        #[cfg(windows)]
+        sd_win::taskbar::restore_all();
         let location = info
             .location()
             .map(|l| format!("{}:{}", l.file(), l.line()))

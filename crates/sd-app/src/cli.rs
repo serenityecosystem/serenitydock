@@ -10,6 +10,8 @@ pub enum Command {
     CheckConfig,
     /// Print the resolved config and log locations, exit.
     Paths,
+    /// Put the Windows taskbar back after a run that could not do it itself.
+    RestoreTaskbar,
     Version,
     Help,
 }
@@ -23,6 +25,7 @@ Usage: serenitydock [OPTION]
   --headless       run start-up checks without showing any window, then exit
   --check-config   validate config.toml and report what was fixed
   --paths          show where settings and logs are stored
+  --restore-taskbar  put the Windows taskbar back if a previous run left it hidden
   --version        print the version
   --help           show this text
 ";
@@ -34,6 +37,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, ArgErro
             "--check-config" => Command::CheckConfig,
             "--headless" => Command::Headless,
             "--paths" => Command::Paths,
+            "--restore-taskbar" => Command::RestoreTaskbar,
             "--version" | "-V" => Command::Version,
             "--help" | "-h" | "/?" => Command::Help,
             other => return Err(ArgError(format!("unknown option '{other}'"))),
@@ -64,6 +68,7 @@ mod tests {
         assert_eq!(p(&["--check-config"]), Ok(Command::CheckConfig));
         assert_eq!(p(&["--paths"]), Ok(Command::Paths));
         assert_eq!(p(&["--headless"]), Ok(Command::Headless));
+        assert_eq!(p(&["--restore-taskbar"]), Ok(Command::RestoreTaskbar));
         assert_eq!(p(&["-V"]), Ok(Command::Version));
         assert_eq!(p(&["/?"]), Ok(Command::Help));
     }

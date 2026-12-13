@@ -21,6 +21,8 @@ pub const CONFIG_FILE: &str = "config.toml";
 pub struct AppPaths {
     pub config_dir: PathBuf,
     pub log_dir: PathBuf,
+    /// Machine-local runtime state, such as the Windows taskbar backup.
+    pub state_dir: PathBuf,
     pub portable: bool,
 }
 
@@ -49,17 +51,19 @@ impl AppPaths {
             return Ok(AppPaths {
                 config_dir: data.clone(),
                 log_dir: data.join("logs"),
+                state_dir: data.join("state"),
                 portable: true,
             });
         }
         let appdata = usable(inputs.appdata.as_deref()).ok_or(PathError::NoAppData)?;
         let config_dir = appdata.join(APP_DIR_NAME);
-        let log_dir = usable(inputs.local_appdata.as_deref())
-            .map(|local| local.join(APP_DIR_NAME).join("logs"))
-            .unwrap_or_else(|| config_dir.join("logs"));
+        let local = usable(inputs.local_appdata.as_deref())
+            .map(|local| local.join(APP_DIR_NAME))
+            .unwrap_or_else(|| config_dir.clone());
         Ok(AppPaths {
             config_dir,
-            log_dir,
+            log_dir: local.join("logs"),
+            state_dir: local.join("state"),
             portable: false,
         })
     }
@@ -98,6 +102,7 @@ mod tests {
         .unwrap();
         assert_eq!(paths.config_dir, abs("roaming").join(APP_DIR_NAME));
         assert_eq!(paths.log_dir, abs("local").join(APP_DIR_NAME).join("logs"));
+        assert_eq!(paths.state_dir, abs("local").join(APP_DIR_NAME).join("state"));
         assert_eq!(
             paths.config_file(),
             abs("roaming").join(APP_DIR_NAME).join(CONFIG_FILE)
