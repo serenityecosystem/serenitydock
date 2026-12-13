@@ -34,7 +34,7 @@ jobs:
           key: release-${{ matrix.target }}
 
       - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }}
+        run: cargo build --release --locked --workspace --target ${{ matrix.target }}
 
       - name: Package
         shell: pwsh
@@ -43,8 +43,8 @@ jobs:
           $name = "SerenityDock-$version-${{ matrix.arch }}"
           $stage = "dist/$name"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/serenitydock.exe" $stage
-          Copy-Item LICENSE, NOTICE, README.md, CHANGELOG.md $stage
+          Copy-Item "target/${{ matrix.target }}/release/serenitydock.exe", "target/${{ matrix.target }}/release/sd-probe.exe" $stage
+          Copy-Item LICENSE, NOTICE, README.md, README.id.md, CHANGELOG.md $stage
           Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip" -Force
           $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  $name.zip" | Out-File -Encoding ascii "dist/$name.zip.sha256"

@@ -1,0 +1,19 @@
+[package]
+name = "sd-sensors"
+description = "Hardware readings for Serenity Dock: provider chain, resolver, circuit breaker and polling thread."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+sd-core.workspace = true
+tracing.workspace = true
+sysinfo = { version = "0.40", default-features = false, features = ["system", "network"] }
+nvml-wrapper = "0.13"
+
+[lints]
+workspace = true

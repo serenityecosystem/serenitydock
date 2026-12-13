@@ -1,19 +1,23 @@
 [workspace]
 resolver = "3"
-members = ["crates/sd-core", "crates/sd-log", "crates/sd-win", "crates/sd-app"]
+members = ["crates/sd-core", "crates/sd-log", "crates/sd-sensors", "crates/sd-win", "crates/sd-app", "tools/sd-probe"]
+# `cargo run` and `cargo build` without `-p` mean the app itself. Use
+# `--workspace` to include tools such as sd-probe.
+default-members = ["crates/sd-app"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 license = "Apache-2.0"
-authors = ["Serenity Dock contributors"]
+authors = ["serenityecosystem"]
 repository = "https://github.com/serenityecosystem/serenitydock"
 publish = false
 
 [workspace.dependencies]
 sd-core = { path = "crates/sd-core" }
 sd-log = { path = "crates/sd-log" }
+sd-sensors = { path = "crates/sd-sensors" }
 sd-win = { path = "crates/sd-win" }
 
 serde = { version = "1", features = ["derive"] }

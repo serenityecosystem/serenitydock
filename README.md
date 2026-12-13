@@ -1,61 +1,48 @@
 <div align="center">
 
-<img src="docs/assets/logo.svg" width="112" alt="Logo Serenity Dock">
+<img src="docs/assets/logo.png" width="120" alt="Serenity Dock logo">
 
 # Serenity Dock
 
-Notch dinamis dan taskbar untuk Windows 10 dan 11.<br>
-Ditulis dalam Rust dan berjalan native, tanpa WebView.
+A dynamic notch and taskbar for Windows 10 and 11, written in native Rust.
 
 [![CI](https://github.com/serenityecosystem/serenitydock/actions/workflows/ci.yml/badge.svg)](https://github.com/serenityecosystem/serenitydock/actions/workflows/ci.yml)
-[![Lisensi](https://img.shields.io/badge/lisensi-Apache--2.0-3b82f6)](LICENSE)
-[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0ea5e9)](#persyaratan)
-[![Arsitektur](https://img.shields.io/badge/arsitektur-x64%20%7C%20ARM64-6366f1)](#persyaratan)
-[![Rust](https://img.shields.io/badge/Rust-1.97-e45c2b)](rust-toolchain.toml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-3b82f6)](LICENSE)
+[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0ea5e9)](#requirements)
+[![Arch](https://img.shields.io/badge/arch-x64%20%7C%20ARM64-6366f1)](#requirements)
 
-[Instalasi](#instalasi) · [Pemakaian](#pemakaian) · [Pengaturan](#pengaturan) · [Roadmap](docs/ROADMAP.md) · [Pengujian](docs/TESTING.md)
+**English** · [Bahasa Indonesia](README.id.md)
+
+[Install](#install) · [Usage](#usage) · [Settings](#settings) · [Roadmap](docs/ROADMAP.md)
 
 </div>
 
 > [!NOTE]
-> Serenity Dock masih dalam pengembangan. Fase 3 dari 7 sudah selesai: bar sudah bisa menggantikan taskbar Windows. Indikator perangkat keras menyusul di Fase 4. Rincian setiap fase ada di [Roadmap](docs/ROADMAP.md).
+> Work in progress: phase 4a of 7 is done. See the [roadmap](docs/ROADMAP.md).
 
-<br>
+## Features
 
-## Sekilas
-
-Serenity Dock terdiri dari dua bagian. **Bar** di tepi bawah atau atas layar berisi aplikasi yang disematkan dan jendela yang sedang terbuka. **Notch** di tengah atas layar menampilkan jam dan melebar saat disentuh atau disorot kursor.
-
-Keduanya memakai backdrop kaca (Mica, Acrylic, atau Glass dengan blur yang bisa diatur), sudut membulat, dan warna yang mengikuti tema Windows. Saat tidak ada animasi, aplikasi tidur di message loop dan tidak memakai CPU.
-
-| Fitur | Status |
+| Feature | Status |
 |---|---|
-| Bar dengan aplikasi tersemat dan jendela aktif | Tersedia |
-| Reservasi area layar lewat AppBar, jendela maximize berhenti di atas bar | Tersedia |
-| Taskbar Windows: berdampingan, auto-hide, atau disembunyikan | Tersedia |
-| Pemulihan taskbar Windows saat keluar, crash, logoff, atau Explorer restart | Tersedia |
-| Notch dengan jam, tanggal, dan animasi pegas | Tersedia |
-| Backdrop Mica, Acrylic, Glass, Solid dengan opasitas dan blur | Tersedia |
-| Ukuran sentuh (`touch.mode`) | Tersedia |
-| Indikator CPU, GPU, RAM, jaringan, dan daya | Fase 4 |
-| Panel indikator di notch | Fase 5 |
-| Jendela pengaturan, ikon tray, Start with Windows, multi-monitor | Fase 6 |
+| Bar with pinned apps and open windows | Available |
+| Reserves screen space so maximized windows stop above the bar | Available |
+| Windows taskbar: side by side, auto-hide, or hidden, always restored on exit | Available |
+| Notch with clock, date and spring animation | Available |
+| Mica, Acrylic, Glass or Solid backdrop with adjustable opacity and blur | Available |
+| Touch sizing | Available |
+| CPU load and clock, GPU (NVIDIA), RAM, network, battery power | Available |
+| CPU temperature and fans, non-NVIDIA GPUs, desktop power draw | Phase 4b |
+| Grouped indicator panel in the notch | Phase 5 |
+| Settings window, tray icon, start with Windows, multiple monitors | Phase 6 |
 
-## Persyaratan
+## Requirements
 
-- Windows 10 versi 1803 atau lebih baru, atau Windows 11.
-- Prosesor x64 atau ARM64.
-- Efek Mica dan Glass hanya tersedia di Windows 11. Di Windows 10 keduanya otomatis memakai acrylic bawaan DWM.
+- Windows 10 1803 or later, or Windows 11; x64 or ARM64.
+- Mica and Glass need Windows 11. On Windows 10 they fall back to the DWM acrylic.
 
-## Instalasi
+## Install
 
-Rilis siap pakai akan tersedia di halaman [Releases](https://github.com/serenityecosystem/serenitydock/releases). Sampai saat itu, build dari kode sumber.
-
-**Yang dibutuhkan**
-- [Rust](https://rustup.rs) dengan toolchain MSVC. Versinya dipasang otomatis sesuai `rust-toolchain.toml`.
-- Visual Studio Build Tools 2022 dengan workload *Desktop development with C++*. Untuk ARM64, tambahkan komponen *MSVC ARM64 build tools*.
-
-**Build**
+Ready-made builds will be published under [Releases](https://github.com/serenityecosystem/serenitydock/releases). Until then, build from source with [Rust](https://rustup.rs) (MSVC toolchain) and Visual Studio Build Tools 2022 with *Desktop development with C++*:
 
 ```powershell
 git clone https://github.com/serenityecosystem/serenitydock.git
@@ -63,85 +50,70 @@ cd serenitydock
 cargo build --release
 ```
 
-Hasilnya ada di `target\release\serenitydock.exe`. Untuk ARM64:
-
-```powershell
-rustup target add aarch64-pc-windows-msvc
-cargo build --release --target aarch64-pc-windows-msvc
-```
+The binary is `target\release\serenitydock.exe`. For ARM64, add *MSVC ARM64 build tools* and run `cargo build --release --target aarch64-pc-windows-msvc`.
 
 > [!TIP]
-> Muncul error `dlltool.exe: program not found`? Toolchain Rust Anda memakai varian GNU. Jalankan `rustup set default-host x86_64-pc-windows-msvc`, lalu `cargo clean` dan build ulang.
+> `dlltool.exe: program not found` means Rust is using the GNU toolchain. Run `rustup set default-host x86_64-pc-windows-msvc`, then `cargo clean` and build again.
 
-## Pemakaian
+## Usage
 
-| Aksi | Hasil |
+| Action | Result |
 |---|---|
-| Klik ikon aplikasi | Membuka aplikasi, atau membawa jendelanya ke depan |
-| Klik ikon aplikasi yang sedang aktif | Meminimalkan jendela; dengan beberapa jendela, beralih ke jendela berikutnya |
-| Klik tombol titik-titik di ujung kiri | Membuka menu Start |
-| Klik kanan ikon aplikasi | Jendela baru, sematkan atau lepas, tutup jendela |
-| Klik kanan area kosong bar atau notch | Buka pengaturan, keluar. Warna menu mengikuti tema |
-| Sorot atau sentuh notch | Notch melebar dan menampilkan jam besar serta tanggal |
-| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd> | Keluar darurat dan mengembalikan taskbar Windows |
+| Click an app | Open it, or bring its window to the front |
+| Click the active app | Minimize it; with several windows, switch to the next one |
+| Click the dot grid on the left | Open the Start menu |
+| Right-click an app | New window, pin or unpin, close |
+| Right-click empty space or the notch | Open settings, quit |
+| Hover or tap the notch | Show clock, date and hardware readings |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> | Quit and restore the Windows taskbar |
 
-Bar dan notch otomatis bersembunyi saat ada aplikasi layar penuh, misalnya game atau video.
+The bar and notch hide while a fullscreen app is in front.
 
-**Opsi baris perintah**
-
-| Perintah | Fungsi |
+| Command | Purpose |
 |---|---|
-| `serenitydock` | Menjalankan aplikasi |
-| `serenitydock --restore-taskbar` | Mengembalikan taskbar Windows bila proses sebelumnya dihentikan paksa |
-| `serenitydock --check-config` | Memeriksa `config.toml` dan menampilkan nilai yang dikoreksi |
-| `serenitydock --paths` | Menampilkan lokasi file pengaturan, log, dan state |
-| `serenitydock --headless` | Menguji start-up tanpa membuka jendela |
-| `serenitydock --version` | Menampilkan versi |
+| `serenitydock --restore-taskbar` | Restore the Windows taskbar after a forced shutdown |
+| `serenitydock --check-config` | Validate `config.toml` |
+| `serenitydock --paths` | Show where settings, logs and state are stored |
+| `sd-probe` | List every hardware reading this PC provides and its source |
 
-## Pengaturan
+## Settings
 
-Pengaturan tersimpan di `%APPDATA%\SerenityDock\config.toml`. File ini boleh diedit dengan editor teks apa pun, dan perubahannya diterapkan ke aplikasi yang sedang berjalan dalam sekitar satu detik. Klik kanan pada bar lalu pilih **Buka pengaturan** untuk membukanya.
+Settings live in `%APPDATA%\SerenityDock\config.toml` and apply within a second of saving. Right-click the bar and choose **Open settings**.
 
-| Kunci | Nilai | Bawaan | Keterangan |
-|---|---|---|---|
-| `appearance.backdrop` | `mica`, `acrylic`, `glass`, `solid` | `acrylic` | Jenis latar. `solid` tanpa blur |
-| `appearance.opacity` | `0.0` sampai `1.0` | `0.45` | Ketebalan lapisan warna. Makin kecil, makin terlihat kacanya |
-| `appearance.blur` | `0` sampai `100` | `40` | Kekuatan blur, khusus `glass` |
-| `appearance.corner_radius` | `0` sampai `24` | `12` | Radius sudut dalam piksel logis |
-| `appearance.theme` | `system`, `light`, `dark` | `system` | Tema warna |
-| `taskbar.native_taskbar` | `coexist`, `auto_hide`, `hidden` | `coexist` | Perlakuan terhadap taskbar Windows |
-| `taskbar.reserve_space` | `true`, `false` | `true` | Jendela maximize berhenti di atas bar |
-| `taskbar.edge` | `bottom`, `top` | `bottom` | Posisi bar |
-| `taskbar.alignment` | `center`, `start` | `center` | Posisi ikon di bar |
-| `taskbar.height` | `32` sampai `96` | `48` | Tinggi bar |
-| `notch.expand_on_hover` | `true`, `false` | `true` | Notch melebar saat disorot |
-| `touch.mode` | `auto`, `always`, `never` | `auto` | Ukuran elemen untuk layar sentuh |
-| `sensors.interval_ms` | `500` sampai `5000` | `1000` | Jeda pembacaan sensor (Fase 4) |
-
-Nilai di luar batas dikoreksi saat dimuat. File yang rusak dipindahkan ke `config.corrupt-<waktu>.toml`, lalu aplikasi memakai nilai bawaan.
+| Key | Values | Default |
+|---|---|---|
+| `appearance.backdrop` | `mica`, `acrylic`, `glass`, `solid` | `acrylic` |
+| `appearance.opacity` | `0.0` to `1.0` | `0.45` |
+| `appearance.blur` | `0` to `100` (Glass only) | `40` |
+| `appearance.corner_radius` | `0` to `24` | `12` |
+| `appearance.theme` | `system`, `light`, `dark` | `system` |
+| `taskbar.native_taskbar` | `coexist`, `auto_hide`, `hidden` | `coexist` |
+| `taskbar.reserve_space` | `true`, `false` | `true` |
+| `taskbar.edge` | `bottom`, `top` | `bottom` |
+| `taskbar.alignment` | `center`, `start` | `center` |
+| `touch.mode` | `auto`, `always`, `never` | `auto` |
+| `sensors.interval_ms` | `500` to `5000` | `1000` |
+| `sensors.indicators.*` | `true`, `false` per indicator | all `true` |
 
 > [!IMPORTANT]
-> Dengan `native_taskbar = "hidden"`, ikon tray, jam sistem, dan pusat notifikasi milik Windows ikut tersembunyi sampai Serenity Dock ditutup. Area tray di bar sendiri direncanakan di Fase 6.
+> With `native_taskbar = "hidden"`, the Windows tray icons and clock are hidden too. A tray area in the bar is planned for phase 6.
 
-**Log dan mode portabel.** Log tersimpan di `%LOCALAPPDATA%\SerenityDock\logs\`, maksimal 2 MB per file dengan tiga salinan rotasi. Level log diatur lewat `general.log_level` atau variabel lingkungan `SERENITY_DOCK_LOG`. Untuk mode portabel, buat file kosong `serenitydock.portable` di sebelah `serenitydock.exe`; semua data akan disimpan di folder `data\` di sebelahnya.
+Logs: `%LOCALAPPDATA%\SerenityDock\logs\`. Portable mode: put an empty file named `serenitydock.portable` next to the executable.
 
 ## Roadmap
 
-| Fase | Isi | Status |
+| Phase | Scope | Status |
 |:--:|---|:--:|
-| 0 | Bedah referensi dan rancangan arsitektur | Selesai |
-| 1 | Fondasi: workspace, pengaturan, logging, CI | Selesai |
-| 2 | Jendela dan render: backdrop, sudut, animasi | Selesai |
-| 3 | Taskbar: AppBar, taskbar Windows, aplikasi dan jendela | Selesai |
-| 4a | Sensor Prioritas 1: sysinfo, NVML, PDH, baterai | Berikutnya |
-| 4b | Sensor Prioritas 2: helper LibreHardwareMonitor | Direncanakan |
-| 5 | Panel indikator di notch | Direncanakan |
-| 6 | Pengaturan, tray, autostart, multi-monitor | Direncanakan |
-| 7 | Uji ketahanan, installer, rilis 1.0 | Direncanakan |
+| 0–3 | Architecture, foundation, rendering, taskbar | Done |
+| 4a | Built-in sensors | Done |
+| 4b | LibreHardwareMonitor helper | Next |
+| 5 | Indicator panel in the notch | Planned |
+| 6 | Settings, tray, autostart, multiple monitors | Planned |
+| 7 | Hardening and 1.0 release | Planned |
 
-Isi lengkap dan syarat selesai setiap fase ada di [docs/ROADMAP.md](docs/ROADMAP.md).
+Details: [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Pengembangan
+## Development
 
 ```powershell
 cargo fmt --all
@@ -149,20 +121,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-| Folder | Isi |
-|---|---|
-| `crates/sd-core` | Logika tanpa Windows API: pengaturan, geometri, animasi, aturan taskbar |
-| `crates/sd-log` | Logging ke file berotasi |
-| `crates/sd-win` | Jendela, composition, DWM, AppBar, shell, info OS. Satu-satunya crate dengan `unsafe` |
-| `crates/sd-app` | Executable `serenitydock` |
-| `docs/` | [Arsitektur](docs/ARCHITECTURE.md), [desain sensor](docs/SENSORS.md), [roadmap](docs/ROADMAP.md), [pengujian](docs/TESTING.md) |
+`crates/sd-core` holds the OS-independent logic, `crates/sd-sensors` the sensor chain, `crates/sd-win` all Windows API code (the only crate with `unsafe`), and `crates/sd-app` the executable. See [architecture](docs/ARCHITECTURE.md), [sensors](docs/SENSORS.md) and [testing](docs/TESTING.md).
 
-`unwrap`, `expect`, dan `panic!` ditolak lint di luar test, dan setiap blok `unsafe` wajib diberi komentar `// SAFETY:`. CI menjalankan semua pemeriksaan di Windows x64, Windows ARM64, dan Linux.
+## License
 
-Rilis dibuat dengan push tag `vX.Y.Z`. Workflow **Release** mem-build kedua arsitektur, mengemas zip portabel beserta file SHA-256, lalu membuat draft release.
-
-## Lisensi
-
-Dirilis di bawah [Apache License 2.0](LICENSE). Lihat juga [NOTICE](NOTICE).
-
-Nectar, Lucent, dan Windhawk dipelajari sebagai referensi teknis tentang API Windows. Tidak ada kode atau desain antarmuka yang diambil dari ketiganya.
+[Apache License 2.0](LICENSE). Serenity Dock is an independent project by [serenityecosystem](https://github.com/serenityecosystem), written from scratch.

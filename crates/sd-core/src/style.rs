@@ -129,7 +129,7 @@ impl Metrics {
                 hit_target: TOUCH_MIN_TARGET.max(height - 12.0),
                 icon_gap: 12.0,
                 notch_collapsed: (220.0, 44.0),
-                notch_expanded: (440.0, 168.0),
+                notch_expanded: (520.0, 228.0),
                 notch_top_margin: 6.0,
             }
         } else {
@@ -143,7 +143,7 @@ impl Metrics {
                 hit_target: (base_height - 8.0).max(24.0),
                 icon_gap: 6.0,
                 notch_collapsed: (180.0, 34.0),
-                notch_expanded: (380.0, 140.0),
+                notch_expanded: (460.0, 192.0),
                 notch_top_margin: 6.0,
             }
         }

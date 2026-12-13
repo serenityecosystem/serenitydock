@@ -17,6 +17,7 @@ use sd_core::geometry::{self, MonitorGeometry, Rect, px};
 use sd_core::spring::{Spring, SpringParams};
 use sd_core::style::{self, Metrics, Palette};
 use sd_core::taskbar::{self as tb, AppKey, ClickAction, ItemMetrics, ResolvedPin, TaskItem, TaskWindow};
+use sd_sensors::{Command as SensorCommand, Sensors, Snapshot};
 use sd_win::appbar::AppBar;
 use sd_win::comp::{Composition, Surface};
 use sd_win::menu::Menu;
@@ -71,6 +72,7 @@ struct Fonts {
     notch_small: TextFormat,
     notch_large: TextFormat,
     notch_date: TextFormat,
+    sensors: TextFormat,
     letter: TextFormat,
 }
 
@@ -81,6 +83,7 @@ impl Fonts {
             notch_small: text.format(s(13.0), 600, Align::Center)?,
             notch_large: text.format(s(30.0), 600, Align::Center)?,
             notch_date: text.format(s(13.0), 400, Align::Center)?,
+            sensors: text.format(s(12.5), 500, Align::Center)?,
             letter: text.format(s(14.0), 700, Align::Center)?,
         })
     }
@@ -115,7 +118,10 @@ struct Tasks {
 }
 
 struct Shell {
-    // Declared first so they drop before the composition and window class.
+    // Stopped first: the sensor thread posts to the bar window.
+    sensors: Option<Sensors>,
+    snapshot: Snapshot,
+    // Declared before the panes so the band is released while the window lives.
     appbar: AppBar,
     bar: Pane,
     notch: Notch,
@@ -213,7 +219,23 @@ impl Shell {
         };
         let stamp = config_stamp(store.path());
 
+        let bar_hwnd = bar.window.hwnd().0 as isize;
+        let sensors = match Sensors::spawn(
+            sd_sensors::providers(sd_win::sensors::platform()),
+            settings.sensors.indicators.to_set(),
+            settings.sensors.interval_ms,
+            Box::new(move || window::wake(bar_hwnd)),
+        ) {
+            Ok(s) => Some(s),
+            Err(e) => {
+                tracing::error!(error = %e, "sensor thread could not start; indicators disabled");
+                None
+            }
+        };
+
         let mut shell = Shell {
+            sensors,
+            snapshot: Snapshot::default(),
             appbar,
             bar,
             notch,
@@ -278,6 +300,15 @@ impl Shell {
         if touch_before != self.metrics.touch {
             self.rebuild_fonts();
             self.tasks.icons.clear();
+        }
+
+        if let Some(s) = &self.sensors {
+            s.send(SensorCommand::SetEnabled(
+                self.settings.sensors.indicators.to_set(),
+            ));
+            s.send(SensorCommand::SetInterval(sd_sensors::worker::clamp_interval(
+                self.settings.sensors.interval_ms,
+            )));
         }
 
         for pane in [&mut self.bar, &mut self.notch.pane] {
@@ -709,27 +740,50 @@ impl Shell {
         let scale = self.monitor.scale();
         let collapsed_h = (self.metrics.notch_collapsed.1 * scale) as f32;
         let expanded_h = (self.metrics.notch_expanded.1 * scale) as f32;
+        let enabled = self.settings.sensors.indicators.to_set();
+        let mut rows = sd_sensors::format::notch_rows(&self.snapshot, enabled);
+        if rows.is_empty() {
+            rows.push(if enabled.is_empty() {
+                "Semua indikator dimatikan".into()
+            } else {
+                "Membaca sensor\u{2026}".into()
+            });
+        }
         let _ = self.notch.pane.surface.draw(|dc, (w, h)| {
             if h <= collapsed_h + 1.0 {
                 text::draw(dc, &clock, &fonts.notch_small, [0.0, 0.0, w, h], text);
             } else {
                 // Fade the large layout in as the notch opens.
                 let open = ((h - collapsed_h) / (expanded_h - collapsed_h).max(1.0)).clamp(0.0, 1.0);
-                let mid = h * 0.45;
+                let row = |a: f32, b: f32| [0.0, h * a, w, h * b];
                 text::draw(
                     dc,
                     &clock,
                     &fonts.notch_large,
-                    [0.0, 0.0, w, mid * 2.0 - 8.0],
+                    row(0.03, 0.31),
                     text.with_alpha(open),
                 );
                 text::draw(
                     dc,
                     &date,
                     &fonts.notch_date,
-                    [0.0, mid + 4.0, w, h - 8.0],
+                    row(0.29, 0.41),
                     dim.with_alpha(dim.a * open),
                 );
+                // Up to three rows (CPU, GPU, memory and network) share the
+                // lower half evenly.
+                let (top, bottom) = (0.46, 0.94);
+                let step = (bottom - top) / rows.len().max(1) as f32;
+                for (k, line) in rows.iter().enumerate() {
+                    let a = top + step * k as f32;
+                    text::draw(
+                        dc,
+                        line,
+                        &fonts.sensors,
+                        row(a, a + step),
+                        text.with_alpha(open * 0.92),
+                    );
+                }
             }
         });
     }
@@ -754,6 +808,15 @@ impl Shell {
         self.notch.width.set_target(w);
         self.notch.height.set_target(h);
         self.last_frame = Instant::now();
+        // Indicators are only on screen while the notch is open; the sensor
+        // thread sleeps the rest of the time.
+        if let Some(s) = &self.sensors {
+            s.send(if expanded {
+                SensorCommand::Resume
+            } else {
+                SensorCommand::Pause
+            });
+        }
     }
 
     fn animating(&self) -> bool {
@@ -883,6 +946,14 @@ impl Shell {
                     self.apply_settings();
                 }
                 EventKind::DisplayChange | EventKind::DpiChanged => self.refresh_monitor(),
+                EventKind::SensorsReady => {
+                    if let Some(snap) = self.sensors.as_ref().and_then(Sensors::latest) {
+                        self.snapshot = snap;
+                        if self.notch.expanded && !self.animating() {
+                            self.draw_notch();
+                        }
+                    }
+                }
                 EventKind::CloseRequested => return false,
                 _ => {}
             }

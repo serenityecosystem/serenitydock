@@ -76,6 +76,26 @@ pub enum EventKind {
     Hotkey(i32),
     /// Explorer restarted; AppBars and taskbar changes must be redone.
     ExplorerRestarted,
+    /// The sensor thread has a new snapshot.
+    SensorsReady,
+}
+
+/// Posted by the sensor thread; see [`wake`].
+const WM_SENSORS: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 0x41;
+
+/// Wake the UI thread from another thread. `hwnd` is a window of ours,
+/// passed as an integer so the closure holding it can be `Send`.
+pub fn wake(hwnd: isize) {
+    // SAFETY: posting to a window of this process; the message carries no
+    // pointers. Fails harmlessly if the window is already gone.
+    let _ = unsafe {
+        windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+            Some(HWND(hwnd as *mut core::ffi::c_void)),
+            WM_SENSORS,
+            WPARAM(0),
+            LPARAM(0),
+        )
+    };
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,8 +115,10 @@ pub(crate) fn push_event(event: Event) {
     QUEUE.with(|q| {
         let Ok(mut q) = q.try_borrow_mut() else { return };
         // Change notifications come in bursts; one pending copy is enough.
-        if matches!(event.kind, EventKind::TasksChanged | EventKind::ForegroundChanged)
-            && q.iter().any(|e| *e == event)
+        if matches!(
+            event.kind,
+            EventKind::TasksChanged | EventKind::ForegroundChanged | EventKind::SensorsReady
+        ) && q.iter().any(|e| *e == event)
         {
             return;
         }
@@ -150,6 +172,10 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             return LRESULT(0);
         }
         WM_HOTKEY => event(EventKind::Hotkey(wparam.0 as i32)),
+        WM_SENSORS => {
+            event(EventKind::SensorsReady);
+            return LRESULT(0);
+        }
         crate::appbar::WM_APPBAR => {
             event(EventKind::AppBar {
                 code: wparam.0 as u32,

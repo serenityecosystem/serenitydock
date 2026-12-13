@@ -1,0 +1,75 @@
+# Roadmap
+
+[English](ROADMAP.md) · **Bahasa Indonesia**
+
+| Status | Arti |
+|---|---|
+| **Selesai** | Sudah masuk `main`, CI hijau, checklist manual lolos |
+| **Berikutnya** | Fase yang sedang dikerjakan |
+| **Direncanakan** | Belum dimulai |
+
+Status sebuah fase diubah di dalam PR fase itu sendiri, dan PR baru di-merge setelah CI dan [checklist manual](TESTING.md) lolos. Jadi isi roadmap di `main` selalu sesuai dengan kode di `main`.
+
+| Fase | Isi | Status |
+|:--:|---|:--:|
+| 0 | Arsitektur | Selesai |
+| 1 | Fondasi | Selesai |
+| 2 | Jendela dan render | Selesai |
+| 3 | Taskbar | Selesai |
+| 4a | Sensor bawaan | Selesai |
+| 4b | Helper LibreHardwareMonitor | Berikutnya |
+| 5 | Panel indikator di notch | Direncanakan |
+| 6 | Pengaturan, tray, autostart, multi-monitor | Direncanakan |
+| 7 | Uji ketahanan dan rilis 1.0 | Direncanakan |
+
+## 0. Arsitektur: Selesai
+
+Stack Rust native, pembagian crate, model thread, dan desain sensor di [SENSORS.md](SENSORS.md).
+
+## 1. Fondasi: Selesai
+
+- Workspace Cargo dengan aturan lint bersama.
+- `config.toml` dengan versi skema, migrasi, koreksi nilai, simpan atomik, dan karantina file rusak.
+- Log berotasi dengan batas ukuran.
+- CI di Windows x64, Windows ARM64, dan Linux; workflow rilis.
+
+## 2. Jendela dan render: Selesai
+
+- Bar dan notch digambar dengan Windows.UI.Composition dan Direct2D.
+- Backdrop Mica, Acrylic, Glass, dan Solid; opasitas, blur, dan radius sudut bisa diatur.
+- Animasi pegas pada notch; jam dan tanggal sesuai locale.
+- `config.toml` dimuat ulang saat aplikasi berjalan.
+
+## 3. Taskbar: Selesai
+
+- Aplikasi tersemat dan jendela terbuka, dikelompokkan per aplikasi; pin Windows disalin saat pertama kali dijalankan.
+- Klik untuk membuka, membawa ke depan, meminimalkan, atau beralih jendela; menu klik kanan.
+- Registrasi AppBar agar jendela maximize berhenti di atas bar.
+- Taskbar Windows berdampingan, auto-hide, atau disembunyikan, dipulihkan saat keluar, crash, logoff, Explorer restart, hotkey darurat, dan `--restore-taskbar`.
+- Bar dan notch bersembunyi di belakang aplikasi layar penuh.
+- Hanya monitor utama; multi-monitor dipindah ke Fase 6.
+
+## 4a. Sensor bawaan: Selesai
+
+- `sd-sensors`: rantai provider, circuit breaker, thread polling, channel berkapasitas tetap.
+- sysinfo (beban CPU, RAM, jaringan), NVML (suhu, beban, clock, RPM kipas GPU NVIDIA), performance counter (clock CPU, beban GPU lain), zona termal ACPI (cadangan suhu CPU), baterai (daya saat tidak dicolok).
+- Sakelar per indikator; polling hanya saat notch terbuka.
+- Alat diagnosis `sd-probe`.
+
+## 4b. Helper LibreHardwareMonitor: Berikutnya
+
+- Helper .NET untuk suhu dan kipas CPU, kipas motherboard, daya CPU, serta GPU AMD atau Intel.
+- Data lewat shared memory dengan seqlock, kontrol lewat named pipe, tanpa WMI.
+- Dipasang sekali sebagai scheduled task dengan izin administrator.
+
+## 5. Panel indikator di notch: Direncanakan
+
+Indikator dikelompokkan per CPU, GPU, memori dan jaringan, serta daya, dengan grafik riwayat kecil.
+
+## 6. Pengaturan, tray, autostart, multi-monitor: Direncanakan
+
+Jendela pengaturan, ikon tray, start with Windows, area tray di bar untuk mode `hidden`, bar di setiap monitor, deteksi sentuh otomatis.
+
+## 7. Uji ketahanan dan rilis 1.0: Direncanakan
+
+Soak test 24 jam dengan memori, handle, dan objek GDI yang datar; uji kegagalan; installer MSI dan zip portabel.
