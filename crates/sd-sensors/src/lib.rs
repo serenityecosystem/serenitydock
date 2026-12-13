@@ -11,6 +11,7 @@
 pub mod breaker;
 pub mod chain;
 pub mod format;
+pub mod helper;
 pub mod history;
 pub mod model;
 pub mod provider;

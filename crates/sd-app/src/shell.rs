@@ -221,7 +221,7 @@ impl Shell {
 
         let bar_hwnd = bar.window.hwnd().0 as isize;
         let sensors = match Sensors::spawn(
-            sd_sensors::providers(sd_win::sensors::platform()),
+            sd_sensors::providers(sd_win::sensors::platform(settings.sensors.use_hardware_helper)),
             settings.sensors.indicators.to_set(),
             settings.sensors.interval_ms,
             Box::new(move || window::wake(bar_hwnd)),

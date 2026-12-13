@@ -318,10 +318,11 @@ impl Provider for BatteryProvider {
 }
 
 /// The Windows providers for the chain in `sd_sensors::providers`.
-pub fn platform() -> Platform {
+/// `use_helper` follows `sensors.use_hardware_helper` in the settings.
+pub fn platform(use_helper: bool) -> Platform {
     Platform {
         battery: Some(Box::new(BatteryProvider)),
-        helper: None,
+        helper: use_helper.then(|| Box::new(crate::hwhelper::HelperBridge::new()) as Box<dyn Provider>),
         counters: Some(Box::new(CounterProvider::default())),
         thermal_zone: Some(Box::new(ThermalZoneProvider::default())),
     }

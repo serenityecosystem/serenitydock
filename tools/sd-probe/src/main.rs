@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use sd_core::sensor::{SensorId, SensorSet};
 use sd_sensors::chain::Chain;
-use sd_sensors::{Quality, format};
+use sd_sensors::{Quality, Source, format};
 
 const USAGE: &str = "\
 Usage: sd-probe [--samples N] [--interval MS]
@@ -47,7 +47,7 @@ fn parse() -> Result<Args, String> {
 
 #[cfg(windows)]
 fn platform() -> sd_sensors::Platform {
-    sd_win::sensors::platform()
+    sd_win::sensors::platform(true)
 }
 
 #[cfg(not(windows))]
@@ -108,10 +108,23 @@ fn main() -> ExitCode {
         );
     }
     println!();
+    let from_helper = SensorId::ALL
+        .into_iter()
+        .any(|id| snap.get(id).source == Source::Lhm);
+    if !cfg!(windows) {
+        // The helper is Windows-only.
+    } else if from_helper {
+        println!("Hardware helper: connected.");
+    } else {
+        println!("Hardware helper: no data.");
+        println!("  Not installed yet? Build it and register it once:");
+        println!("    powershell -ExecutionPolicy Bypass -File scripts\\build-helper.ps1");
+        println!("    serenitydock --install-helper");
+        println!("  CPU and motherboard sensors also need the PawnIO driver: winget install PawnIO");
+        println!("  The helper takes a few seconds to start; try --samples 8.");
+    }
     if missing > 0 {
-        println!("{missing} indicator(s) not available from built-in sources.");
-        println!("CPU temperature, fan speeds and non-NVIDIA GPU sensors come from the");
-        println!("LibreHardwareMonitor helper (phase 4b).");
+        println!("{missing} indicator(s) not available on this PC.");
     }
     ExitCode::SUCCESS
 }

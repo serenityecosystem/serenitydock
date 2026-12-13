@@ -146,6 +146,12 @@ impl Chain {
         }
     }
 
+    pub fn set_interval(&mut self, interval: Duration) {
+        for entry in &mut self.entries {
+            entry.provider.set_interval(interval);
+        }
+    }
+
     /// Release everything now (pause, shutdown).
     pub fn release_all(&mut self) {
         for entry in &mut self.entries {

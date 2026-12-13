@@ -1,6 +1,6 @@
 # Modul sensor
 
-Status: Prioritas 1 selesai di Fase 4a (`crates/sd-sensors`, `crates/sd-win/src/sensors.rs`). Prioritas 2 dikerjakan di Fase 4b.
+Status: Prioritas 1 selesai di Fase 4a (`crates/sd-sensors`, `crates/sd-win/src/sensors.rs`). Prioritas 2 selesai di Fase 4b (`crates/sd-sensors/src/helper.rs`, `crates/sd-win/src/hwhelper.rs`, `helper/`).
 
 ## Prinsip
 
@@ -60,32 +60,40 @@ Urutan rantai di kode: NVML, sysinfo, baterai, helper LHM, performance counter, 
 
 ## Prioritas 2: helper LibreHardwareMonitor
 
-Proses .NET terpisah (`helper/`) yang memakai LibreHardwareMonitorLib (MPL-2.0).
+Proses .NET 8 terpisah (`helper/`) yang memakai LibreHardwareMonitorLib 0.9.6 (MPL-2.0). Sensor CPU dan motherboard butuh driver PawnIO (`winget install PawnIO`).
+
+**Siapa memiliki apa.** Aplikasi (tanpa hak admin) membuat shared memory dan pipe; helper (dengan hak admin) tersambung ke keduanya. Dengan begitu objek-objek ini memakai keamanan bawaan milik pengguna, dan helper yang dijalankan sebagai pengguna yang sama tetap boleh membukanya. Tidak perlu SDDL atau label integritas khusus.
 
 **Data: shared memory**
-- Nama `Local\SerenityDock.Hw.v1`, ukuran tetap 4096 byte.
-- Header: `magic` (`"SDHW"`), `version: u16`, `seq: u32` (seqlock; ganjil berarti sedang ditulis), `heartbeat_ms: u64`, `count: u16`.
-- Setelah header: maksimal 64 entri `{ sensor_id: u16, unit: u8, flags: u8, value: f32 }`.
-- Pembaca: baca `seq` → salin isi → baca `seq` lagi. Kalau berbeda atau ganjil, coba ulang maksimal 3 kali, lalu lewati tick ini.
-- Heartbeat yang lebih tua dari 3× interval: semua nilai helper dianggap `None`.
-- Aplikasi membuka mapping dengan `FILE_MAP_READ` saja. Hanya helper yang bisa menulis.
+- Nama `Local\SerenityDock.Hw.v1`, 4096 byte, ditulis helper dan dibaca aplikasi.
+- Header 32 byte: `magic` (`"SDHW"`), `version`, `count`, `seq` (seqlock; ganjil saat ditulis), `helper_pid`, `heartbeat_ms` (`GetTickCount64`), `flags`. Lalu maksimal 64 entri `{ sensor_id: u16, quality: u8, _: u8, value: f32 }`.
+- Penulis: `seq` dinaikkan secara atomik (menjadi ganjil), isi ditulis, lalu `seq` dinaikkan lagi (menjadi genap).
+- Pembaca: baca `seq`, salin isi, baca `seq` lagi. Kalau berbeda atau ganjil, coba ulang maksimal 3 kali, lalu lewati tick ini.
+- Heartbeat yang lebih tua dari 3× interval + 1 detik: nilai helper dianggap kosong.
+- Vektor byte emas di `helper.rs` dan `ProtocolTests.cs` memastikan kedua sisi memakai tata letak yang sama.
 
-**Kontrol: named pipe**
-- Nama `\\.\pipe\SerenityDock.HwHelper`. Pesan berukuran tetap dengan prefiks panjang, maksimal 256 byte: `Hello{version}`, `SetInterval(ms)`, `SetWanted(SensorSet)`, `Bye`.
-- `PIPE_REJECT_REMOTE_CLIENTS` dan DACL khusus user yang sedang login. Helper memeriksa path executable klien lewat `GetNamedPipeClientProcessId`.
+**Kontrol: named pipe** `\\.\pipe\SerenityDock.HwHelper.<session>`
+- Satu arah, aplikasi ke helper. Pesan 16 byte: `Config { interval_ms, wanted }` atau `Bye`.
+- `FILE_FLAG_FIRST_PIPE_INSTANCE` dan `PIPE_REJECT_REMOTE_CLIENTS`: tidak ada proses lain yang bisa menyerobot nama pipe, dan koneksi dari jaringan ditolak.
+- Helper memeriksa lewat `GetNamedPipeServerProcessId` bahwa pemilik pipe adalah `serenitydock.exe` (atau `sd-probe.exe` untuk diagnosis) di folder induk helper. Kalau bukan, helper keluar.
 
 **Siklus hidup**
-- Didaftarkan sekali sebagai Scheduled Task "run with highest privileges", dengan persetujuan admin satu kali. Pembacaan sensor motherboard dan CPU oleh LHM butuh hak admin dan driver milik LHM sendiri.
-- Helper keluar sendiri kalau pipe putus dan tidak ada sambungan ulang dalam 30 detik.
-- Tanpa helper, aplikasi tetap berjalan penuh dengan data Prioritas 1.
+- `serenitydock --install-helper` mendaftarkan task `SerenityDock\HwHelper` (run level tertinggi, tanpa batas waktu, tetap jalan saat memakai baterai) dengan satu kali persetujuan UAC.
+- Saat notch dibuka dan ada indikator yang hanya bisa diisi helper, aplikasi menjalankan `schtasks /Run`. Kalau task belum terpasang, aplikasi mencatat sekali di log lalu mencoba lagi dengan jeda yang memanjang (30 detik sampai 10 menit).
+- Saat notch ditutup, aplikasi mengirim `Config` dengan set kosong: helper berhenti membaca perangkat keras tapi tetap tersambung, sehingga nilai langsung muncul lagi saat notch dibuka.
+- Saat aplikasi keluar, aplikasi mengirim `Bye` dan pipe ditutup; helper keluar.
 
-**Sisi Rust (`LhmBridge`)**: mapping dan pipe dibungkus RAII (`UnmapViewOfFile`, `CloseHandle` di `Drop`). Kalau helper tidak ada, bridge mencoba menyambung ulang setiap 5 s, lalu melambat ke setiap 30 s.
+**Pemetaan di helper (`SensorMap.cs`)**
+- Suhu CPU: `CPU Package` (Intel), `Core (Tctl/Tdie)` (AMD), lalu `Core Max` atau `Core Average`.
+- Kipas CPU: header bernama "CPU". Kalau tidak ada, header kipas pertama yang berputar, ditandai estimasi.
+- GPU: AMD lebih dulu, lalu Intel, lalu NVIDIA (NVIDIA biasanya sudah terisi oleh NVML di Prioritas 1).
+- Daya total: PSU yang termonitor (misalnya Corsair dengan koneksi USB). Kalau tidak ada, daya package CPU ditambah daya setiap GPU, ditandai estimasi.
 
 ## Verifikasi
 
 - Linux (unit): urutan fallback, transisi breaker dengan jam palsu, provider tidak dipanggil saat indikatornya mati, batas interval, konversi satuan (mW→W, kHz→MHz).
-- Protokol SHM: offset dan ukuran dikunci dengan `const assert`, torn write, heartbeat basi, versi tidak cocok.
+- Protokol: offset dan ukuran dikunci dengan `const assert`; vektor emas frame dan pesan kontrol; seqlock dengan penulis palsu (stabil, berpindah di tengah salinan, terus menulis); heartbeat basi; versi dan magic salah; id tak dikenal dan NaN dibuang.
 - Windows CI: buka-tutup PDH 1000× dengan `GetProcessHandleCount` stabil; NVML tidak ada menghasilkan `Unavailable`; roundtrip SHM + pipe dengan helper palsu di Rust.
-- Helper: `dotnet build` dan xUnit untuk writer seqlock.
+- Helper: xUnit untuk vektor emas, encoder, pesan kontrol, dan aturan pemetaan sensor (`dotnet test helper/SerenityDock.HwHelper.Tests`), dijalankan di CI Windows.
 - Manual: `sd-probe` mencetak setiap indikator beserta sumbernya di PC pengguna.
 - Panic di thread sensor ditangkap dan provider-nya dimatikan; panic hook aplikasi mengenali thread `sd-sensors` dan tidak memulihkan taskbar untuk panic semacam itu.

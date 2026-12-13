@@ -38,4 +38,8 @@ pub trait Provider: Send {
     /// Drop OS resources after a period without use. The next `sample` opens
     /// them again.
     fn release(&mut self) {}
+
+    /// The polling interval changed. Providers that drive their own timing
+    /// (the hardware helper) pass it on; the rest ignore it.
+    fn set_interval(&mut self, _interval: std::time::Duration) {}
 }

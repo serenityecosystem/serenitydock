@@ -5,3 +5,7 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Third-party crates and their licenses are listed in Cargo.lock; run
 `cargo tree` for the dependency graph.
+
+The hardware helper (helper/, shipped as hwhelper\SerenityDock.HwHelper.exe)
+includes LibreHardwareMonitorLib, licensed under the Mozilla Public License 2.0.
+Source: https://github.com/LibreHardwareMonitor/LibreHardwareMonitor

@@ -21,6 +21,10 @@ mod effect;
 #[cfg(windows)]
 pub mod gfx;
 #[cfg(windows)]
+pub mod helper_install;
+#[cfg(windows)]
+pub mod hwhelper;
+#[cfg(windows)]
 pub mod input;
 #[cfg(windows)]
 pub mod menu;

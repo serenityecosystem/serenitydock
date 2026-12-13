@@ -52,6 +52,23 @@ jobs:
       - name: Test
         run: cargo test ${{ matrix.packages || '--workspace' }} --locked
 
+  helper:
+    name: Hardware helper (.NET)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Test
+        run: dotnet test helper/SerenityDock.HwHelper.Tests -c Release
+      - name: Publish (x64)
+        shell: pwsh
+        run: ./scripts/build-helper.ps1 -Runtime win-x64 -Out artifacts/hwhelper-x64
+      - name: Publish (ARM64)
+        shell: pwsh
+        run: ./scripts/build-helper.ps1 -Runtime win-arm64 -Out artifacts/hwhelper-arm64
+
   cross-arm64:
     name: Build ARM64 from x64
     runs-on: windows-latest
