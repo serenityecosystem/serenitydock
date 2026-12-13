@@ -6,10 +6,14 @@
 
 #![forbid(unsafe_code)]
 
+pub mod backdrop;
 pub mod config;
 pub mod debounce;
+pub mod geometry;
 pub mod paths;
 pub mod sensor;
+pub mod spring;
+pub mod style;
 
 /// Product name as shown to users.
 pub const APP_NAME: &str = "Serenity Dock";

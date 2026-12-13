@@ -2,19 +2,40 @@
 
 ## Tujuan teknis
 
-- Rust native penuh: `windows` crate untuk Win32/WinRT, Direct2D + DirectWrite + DirectComposition untuk render, tanpa WebView.
+- Rust native penuh: `windows` crate untuk Win32/WinRT, Windows.UI.Composition + Direct2D + DirectWrite untuk render, tanpa WebView.
 - Target memori saat diam 25–40 MB dan CPU mendekati nol. Frame hanya dirender saat ada animasi atau data yang berubah.
 - Satu kode untuk x64 dan ARM64.
 - Tidak pernah meninggalkan sistem dalam keadaan rusak: taskbar bawaan dan AppBar selalu dipulihkan, termasuk setelah crash atau kill paksa.
 
+## Render
+
+Setiap permukaan (bar, notch) adalah jendela popup `WS_EX_NOREDIRECTIONBITMAP` yang isinya berasal dari pohon visual Windows.UI.Composition:
+
+```text
+root (container, clip rounded-rect anti-aliased)
+├── backdrop  wallpaper blur (Mica) / host backdrop (Acrylic) / host backdrop + Gaussian blur (Glass)
+├── tint      warna tema dengan opasitas pengguna
+├── content   drawing surface Direct2D (teks, ikon)
+└── outline   garis 1 px di tepi
+```
+
+Alasan memilih Windows.UI.Composition dibanding DirectComposition murni:
+- Ia menyediakan *host backdrop brush* dan *blurred wallpaper brush*, bahan yang sama yang dipakai Windows 11 untuk Acrylic dan Mica, jadi efeknya bisa dipadukan dengan sudut membulat buatan sendiri dan blur yang bisa diatur.
+- Komposisi berjalan di thread DWM, sehingga saat tidak ada perubahan proses kita tidak memakai CPU sama sekali.
+
+Tabel kemampuan per versi Windows ada di `sd-core::backdrop`. Ringkasnya, Windows 10 tidak mengizinkan brush itu untuk jendela desktop, jadi di sana dipakai acrylic DWM (blur tetap) dengan sudut dari window region.
+
+Animasi: spring di `sd-core::spring` dihitung di thread UI hanya selama ada gerakan. Selama itu loop dipacu oleh `DwmFlush` (satu langkah per vblank); setelah spring diam, loop kembali tidur di `GetMessage`.
+
 ## Lapisan crate
 
 ```text
-sd-app ──► sd-render ──► sd-win ──► windows crate
-   │           │            │
-   ├──► sd-sensors ─────────┤
-   └──► sd-log              ▼
-              sd-core  (tanpa unsafe, tanpa Win32)
+sd-app ──► sd-win ──► windows crate
+   │          │
+   ├──► sd-sensors (Fase 4)
+   ├──► sd-log
+   ▼          ▼
+        sd-core  (tanpa unsafe, tanpa Win32)
 ```
 
 | Crate | Isi | `unsafe` |
@@ -22,8 +43,7 @@ sd-app ──► sd-render ──► sd-win ──► windows crate
 | `sd-core` | skema pengaturan, migrasi, penyimpanan atomik, debounce, ID sensor, geometri murni | dilarang |
 | `sd-log` | subscriber `tracing`, file log berotasi | dilarang |
 | `sd-sensors` (4a) | trait provider, resolver, circuit breaker, scheduler | dilarang |
-| `sd-win` (2–4) | AppBar, kontrol taskbar, pelacak jendela, ikon, DWM, PDH, NVML, SHM, tray, autostart | boleh, wajib `// SAFETY:` |
-| `sd-render` (2) | Direct2D/DComp, animasi spring, widget | boleh, wajib `// SAFETY:` |
+| `sd-win` (2–4) | jendela, composition, teks, DWM, info OS; nanti AppBar, taskbar, pelacak jendela, ikon, PDH, NVML, SHM, tray, autostart | boleh, wajib `// SAFETY:` |
 | `sd-app` | message loop, wiring thread, CLI | hanya lewat crate di atas |
 
 Arah dependensi selalu ke dalam: `sd-core` tidak tahu apa-apa tentang Windows, jadi semua logika yang bisa diuji tanpa OS diletakkan di sana.
@@ -59,7 +79,7 @@ Sebuah fase hanya dianggap selesai jika semua gerbang ini lolos:
 | Fase | Isi | Verifikasi khusus |
 |---|---|---|
 | 1 | Workspace, pengaturan, logging, CI | test skema, migrasi, simpan atomik, karantina file rusak, rotasi log, smoke test binary |
-| 2 | Jendela + render, backdrop, sudut, animasi | test geometri dan spring; ukur CPU saat diam dan jumlah objek GDI |
+| 2 | Jendela + render, backdrop, sudut, animasi | test geometri, spring, resolusi backdrop, antrean event; test runtime `surfaces` (handle/GDI datar); checklist di TESTING.md |
 | 3 | Taskbar dan AppBar | test perhitungan band dan filter jendela; uji kill paksa → taskbar pulih saat start berikutnya |
 | 4a | Sensor Prioritas 1 | provider mock, circuit breaker, jumlah handle stabil setelah 1000 siklus |
 | 4b | Sensor Prioritas 2 | writer SHM palsu, seqlock, heartbeat basi, xUnit untuk helper |

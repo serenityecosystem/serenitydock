@@ -22,7 +22,7 @@ fn config(appdata: &Path) -> std::path::PathBuf {
 #[test]
 fn first_start_writes_defaults_and_a_log() {
     let dir = tempfile::tempdir().unwrap();
-    let out = run(dir.path(), &[]);
+    let out = run(dir.path(), &["--headless"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(config(dir.path()).is_file());
     let log = dir
@@ -39,7 +39,7 @@ fn first_start_writes_defaults_and_a_log() {
 #[test]
 fn check_config_reports_ok_then_broken() {
     let dir = tempfile::tempdir().unwrap();
-    assert!(run(dir.path(), &[]).status.success());
+    assert!(run(dir.path(), &["--headless"]).status.success());
 
     let out = run(dir.path(), &["--check-config"]);
     assert!(out.status.success());
@@ -57,7 +57,7 @@ fn hand_edited_values_are_clamped_on_start() {
     let path = config(dir.path());
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, "[appearance]\nopacity = 7.5\n").unwrap();
-    assert!(run(dir.path(), &[]).status.success());
+    assert!(run(dir.path(), &["--headless"]).status.success());
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("opacity = 1.0"), "{text}");
 }

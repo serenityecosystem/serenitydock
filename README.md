@@ -1,8 +1,8 @@
-# Serenity Dock
+﻿# Serenity Dock
 
 Dynamic Notch dan taskbar modern untuk Windows 10 dan 11, ditulis dalam Rust native tanpa WebView. Satu aplikasi ringan yang menampilkan aplikasi tersemat dan jendela yang sedang berjalan, memantau suhu, beban, clock, kipas, dan daya perangkat keras secara langsung, dan tetap enak dipakai dengan mouse maupun layar sentuh.
 
-> **Status: pengembangan awal (Fase 1 dari 7).** Saat ini baru fondasinya yang selesai: penyimpanan pengaturan, logging, dan pipeline build. Taskbar dan notch belum tampil di layar. Lihat [Roadmap](#roadmap).
+> **Status: pengembangan awal (Fase 2 dari 7).** Bar dan notch sudah tampil dengan backdrop Mica/Acrylic/Glass, opasitas, blur, dan sudut membulat yang bisa diatur, plus animasi notch dan jam. Bar belum berisi aplikasi (Fase 3), dan sensor belum ada (Fase 4). Lihat [Roadmap](#roadmap).
 
 ## Rencana fitur
 
@@ -44,14 +44,17 @@ Hasilnya ada di `target\release\serenitydock.exe` (atau `target\aarch64-pc-windo
 
 ```text
 serenitydock                  jalankan aplikasi
+serenitydock --headless       uji start-up (pengaturan + log) tanpa membuka jendela
 serenitydock --check-config   periksa config.toml dan tampilkan nilai yang dikoreksi
 serenitydock --paths          tampilkan lokasi file pengaturan dan log
 serenitydock --version
 ```
 
+Untuk sementara (sampai ikon tray hadir di Fase 6), **klik kanan pada bar atau notch** untuk menutup aplikasi.
+
 ## Pengaturan
 
-Semua pengaturan disimpan otomatis di `%APPDATA%\SerenityDock\config.toml`. File ini boleh diedit manual.
+Semua pengaturan disimpan otomatis di `%APPDATA%\SerenityDock\config.toml`. File ini boleh diedit manual, dan perubahannya langsung diterapkan ke aplikasi yang sedang berjalan dalam Â±1 detik.
 
 - Nilai di luar batas dikoreksi saat dimuat, misalnya `opacity = 7` menjadi `1.0`.
 - File yang rusak dipindahkan ke `config.corrupt-<waktu>.toml` (tiga salinan terakhir disimpan), lalu aplikasi memakai nilai default.
@@ -64,8 +67,8 @@ Cuplikan:
 ```toml
 [appearance]
 backdrop = "glass"      # mica | acrylic | glass | solid
-opacity = 0.72          # 0.0 – 1.0
-blur = 40.0             # 0 – 100, hanya untuk "glass"
+opacity = 0.72          # 0.0 â€“ 1.0
+blur = 40.0             # 0 â€“ 100, hanya untuk "glass"
 corner_radius = 12.0
 
 [taskbar]
@@ -73,7 +76,7 @@ native_taskbar = "coexist"   # coexist | auto_hide | hidden
 reserve_space = true
 
 [sensors]
-interval_ms = 1000           # 500 – 5000
+interval_ms = 1000           # 500 â€“ 5000
 
 [sensors.indicators]
 cpu_temp = true
@@ -92,13 +95,15 @@ Buat file kosong bernama `serenitydock.portable` di folder yang sama dengan `ser
 crates/
   sd-core/    logika bebas platform: skema pengaturan, migrasi, penyimpanan, ID sensor
   sd-log/     logging tracing ke file berotasi dengan batas ukuran
-  sd-app/     executable serenitydock
+  sd-win/     Win32/WinRT: jendela, composition, DWM, teks, info OS (satu-satunya tempat unsafe)
+  sd-app/     executable serenitydock: start-up dan shell (bar + notch)
 docs/
   ARCHITECTURE.md   lapisan, thread, aturan kode, rencana fase
   SENSORS.md        desain modul sensor (Prioritas 1 native, Prioritas 2 helper LHM)
+  TESTING.md        test otomatis, test runtime Windows, checklist uji manual per fase
 ```
 
-Crate berikutnya (`sd-win`, `sd-render`, `sd-sensors`) ditambahkan di fase yang memakainya.
+Crate `sd-sensors` ditambahkan di Fase 4.
 
 ## Pengembangan
 
@@ -112,6 +117,8 @@ Aturan kode ditegakkan oleh lint workspace:
 - `unwrap`, `expect`, dan `panic!` dilarang di luar test.
 - Setiap blok `unsafe` wajib punya komentar `// SAFETY:`.
 - `sd-core` dan `sd-log` melarang `unsafe` sama sekali.
+
+Test yang butuh desktop Windows sungguhan dan checklist uji manual ada di [docs/TESTING.md](docs/TESTING.md).
 
 CI menjalankan semuanya di Windows x64, Windows ARM64, dan Linux (khusus crate inti).
 
@@ -129,8 +136,8 @@ Get-FileHash .\SerenityDock-*-x64.zip -Algorithm SHA256
 |---|---|---|
 | 0 | Bedah referensi, arsitektur | selesai |
 | 1 | Fondasi: workspace, pengaturan, logging, CI | selesai |
-| 2 | Jendela dan render: Direct2D/DirectComposition, backdrop, sudut membulat, animasi | berikutnya |
-| 3 | Taskbar: AppBar multi-monitor, mode taskbar bawaan, jendela aktif, aplikasi tersemat | |
+| 2 | Jendela dan render: Windows.UI.Composition + Direct2D, backdrop, sudut membulat, animasi | uji manual |
+| 3 | Taskbar: AppBar multi-monitor, mode taskbar bawaan, jendela aktif, aplikasi tersemat | berikutnya |
 | 4a | Sensor Prioritas 1: sysinfo, NVML, PDH, baterai | |
 | 4b | Sensor Prioritas 2: helper LibreHardwareMonitor lewat shared memory + named pipe | |
 | 5 | Dynamic Notch | |
