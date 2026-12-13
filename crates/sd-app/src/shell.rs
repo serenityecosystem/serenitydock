@@ -14,10 +14,13 @@ use std::time::{Instant, SystemTime};
 use sd_core::backdrop::{self, Resolved};
 use sd_core::config::{ConfigStore, Edge, LoadReport, NativeTaskbar, PinnedApp, Settings};
 use sd_core::geometry::{self, MonitorGeometry, Rect, px};
+use sd_core::notch::{self as stage, PanelHit, PanelLayout, PanelSizes, Stage};
+use sd_core::sensor::SensorId;
 use sd_core::spring::{Spring, SpringParams};
 use sd_core::style::{self, Metrics, Palette};
 use sd_core::taskbar::{self as tb, AppKey, ClickAction, ItemMetrics, ResolvedPin, TaskItem, TaskWindow};
-use sd_sensors::{Command as SensorCommand, Sensors, Snapshot};
+use sd_sensors::history::History;
+use sd_sensors::{Command as SensorCommand, Quality, Sensors, Snapshot, format as sfmt};
 use sd_win::appbar::AppBar;
 use sd_win::comp::{Composition, Surface};
 use sd_win::menu::Menu;
@@ -29,6 +32,13 @@ use sd_win::{OsResult, dwm, gfx, input, monitor, os, tasks, time};
 const TIMER_CLOCK: usize = 1;
 const TIMER_CONFIG: usize = 2;
 const TIMER_TASKS: usize = 3;
+const TIMER_SAVE: usize = 4;
+/// Toggles in the panel are saved once the user stops tapping for this long.
+const SAVE_DEBOUNCE_MS: u32 = 800;
+/// Samples kept per indicator for the panel's graphs (one minute at 1 s).
+const HISTORY_LEN: usize = 60;
+/// Rates and loads need two samples after a resume; borrow for this many.
+const CARRY_OVER_SAMPLES: u8 = 3;
 const CONFIG_POLL_MS: u32 = 1000;
 /// Window events come in bursts (a browser retitling a tab fires dozens);
 /// rescan once the burst is over.
@@ -45,6 +55,14 @@ const CMD_UNPIN: u32 = 3;
 const CMD_CLOSE: u32 = 4;
 const CMD_SETTINGS: u32 = 10;
 const CMD_QUIT: u32 = 11;
+
+/// The switch knob: white in both themes, like most toggle switches.
+const KNOB: style::Rgba = style::Rgba::rgb8(255, 255, 255);
+
+/// `c` with its alpha multiplied by `a` (for fading layers in and out).
+fn fade(c: style::Rgba, a: f32) -> style::Rgba {
+    c.with_alpha(c.a * a.clamp(0.0, 1.0))
+}
 
 /// A window and the visual tree drawn into it. Field order matters: the
 /// surface (composition target) must be dropped before its window.
@@ -74,6 +92,12 @@ struct Fonts {
     notch_date: TextFormat,
     sensors: TextFormat,
     letter: TextFormat,
+    panel_clock: TextFormat,
+    panel_date: TextFormat,
+    panel_hint: TextFormat,
+    group: TextFormat,
+    tile_label: TextFormat,
+    tile_value: TextFormat,
 }
 
 impl Fonts {
@@ -85,6 +109,12 @@ impl Fonts {
             notch_date: text.format(s(13.0), 400, Align::Center)?,
             sensors: text.format(s(12.5), 500, Align::Center)?,
             letter: text.format(s(14.0), 700, Align::Center)?,
+            panel_clock: text.format(s(24.0), 600, Align::Leading)?,
+            panel_date: text.format(s(12.5), 500, Align::Trailing)?,
+            panel_hint: text.format(s(11.0), 400, Align::Trailing)?,
+            group: text.format(s(12.5), 600, Align::Leading)?,
+            tile_label: text.format(s(11.5), 500, Align::Leading)?,
+            tile_value: text.format(s(16.0), 600, Align::Leading)?,
         })
     }
 }
@@ -93,7 +123,13 @@ struct Notch {
     pane: Pane,
     width: Spring,
     height: Spring,
-    expanded: bool,
+    stage: Stage,
+    panel: PanelLayout,
+    hover: Option<PanelHit>,
+    /// The panel is closing and still fading out. Only then, or while the
+    /// panel is the stage, is it drawn: the spring's overshoot when opening
+    /// the compact view must not flash the panel.
+    panel_fading: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +157,12 @@ struct Shell {
     // Stopped first: the sensor thread posts to the bar window.
     sensors: Option<Sensors>,
     snapshot: Snapshot,
+    history: [History<HISTORY_LEN>; SensorId::COUNT],
+    /// A panel toggle changed the settings and the file is not written yet.
+    save_pending: bool,
+    /// Snapshots after a resume that may borrow missing values from the
+    /// last one shown, so rows do not jump while rates warm up.
+    carry_over: u8,
     // Declared before the panes so the band is released while the window lives.
     appbar: AppBar,
     bar: Pane,
@@ -202,7 +244,10 @@ impl Shell {
             pane: notch_pane,
             width: Spring::new(w, SpringParams::BOUNCY).with_epsilon(0.2),
             height: Spring::new(h, SpringParams::BOUNCY).with_epsilon(0.2),
-            expanded: false,
+            stage: Stage::Pill,
+            panel: PanelLayout::new(PanelSizes::for_touch(metrics.touch), monitor.scale()),
+            hover: None,
+            panel_fading: false,
         };
         let tasks = Tasks {
             _hooks: tasks::Hooks::install(),
@@ -236,6 +281,9 @@ impl Shell {
         let mut shell = Shell {
             sensors,
             snapshot: Snapshot::default(),
+            history: std::array::from_fn(|_| History::default()),
+            save_pending: false,
+            carry_over: 0,
             appbar,
             bar,
             notch,
@@ -395,11 +443,8 @@ impl Shell {
         self.appbar.window_moved();
         self.layout_buttons();
 
-        let (w, h) = if self.notch.expanded {
-            self.metrics.notch_expanded
-        } else {
-            self.metrics.notch_collapsed
-        };
+        self.notch.panel = PanelLayout::new(PanelSizes::for_touch(self.metrics.touch), scale);
+        let (w, h) = self.stage_size(self.notch.stage);
         self.notch.width.set_target(w);
         self.notch.height.set_target(h);
         if self.notch.width.is_settled() && self.notch.height.is_settled() {
@@ -631,6 +676,29 @@ impl Shell {
         self.refresh_tasks();
     }
 
+    /// A tile in the panel was tapped: flip that indicator, apply it now and
+    /// save shortly after (several quick taps make one write).
+    fn toggle_indicator(&mut self, id: SensorId) {
+        let indicators = &mut self.settings.sensors.indicators;
+        let on = !indicators.get(id);
+        indicators.set(id, on);
+        tracing::info!(indicator = id.key(), on, "indicator toggled from the notch");
+        if let Some(s) = &self.sensors {
+            s.send(SensorCommand::SetEnabled(indicators.to_set()));
+        }
+        self.save_pending = true;
+        self.notch.pane.window.set_timer(TIMER_SAVE, SAVE_DEBOUNCE_MS);
+        self.draw_notch();
+    }
+
+    /// Write a pending toggle now (timer fired, or the app is closing).
+    fn flush_save(&mut self) {
+        self.notch.pane.window.kill_timer(TIMER_SAVE);
+        if std::mem::take(&mut self.save_pending) {
+            self.save_settings();
+        }
+    }
+
     fn save_settings(&mut self) {
         match self.store.save(&self.settings) {
             // Our own write must not be picked up as an outside edit.
@@ -739,12 +807,13 @@ impl Shell {
         let (text, dim) = (self.palette.text, self.palette.text_dim);
         let scale = self.monitor.scale();
         let collapsed_h = (self.metrics.notch_collapsed.1 * scale) as f32;
-        let expanded_h = (self.metrics.notch_expanded.1 * scale) as f32;
+        let compact_h = (self.metrics.notch_expanded.1 * scale) as f32;
+        let panel_h = (self.metrics.notch_panel.1 * scale) as f32;
         let enabled = self.settings.sensors.indicators.to_set();
-        let mut rows = sd_sensors::format::notch_rows(&self.snapshot, enabled);
+        let mut rows = sfmt::notch_rows(&self.snapshot, enabled);
         if rows.is_empty() {
             rows.push(if enabled.is_empty() {
-                "Semua indikator dimatikan".into()
+                "Semua indikator dimatikan. Klik untuk menyalakan.".into()
             } else {
                 "Membaca sensor\u{2026}".into()
             });
@@ -752,40 +821,151 @@ impl Shell {
         let _ = self.notch.pane.surface.draw(|dc, (w, h)| {
             if h <= collapsed_h + 1.0 {
                 text::draw(dc, &clock, &fonts.notch_small, [0.0, 0.0, w, h], text);
+                return;
+            }
+            // How far past each stage the notch has grown, 0..1.
+            let open = ((h - collapsed_h) / (compact_h - collapsed_h).max(1.0)).clamp(0.0, 1.0);
+            let panel_visible = self.notch.stage == Stage::Panel || self.notch.panel_fading;
+            let panel = if panel_visible {
+                ((h - compact_h) / (panel_h - compact_h).max(1.0)).clamp(0.0, 1.0)
             } else {
-                // Fade the large layout in as the notch opens.
-                let open = ((h - collapsed_h) / (expanded_h - collapsed_h).max(1.0)).clamp(0.0, 1.0);
-                let row = |a: f32, b: f32| [0.0, h * a, w, h * b];
-                text::draw(
-                    dc,
-                    &clock,
-                    &fonts.notch_large,
-                    row(0.03, 0.31),
-                    text.with_alpha(open),
-                );
-                text::draw(
-                    dc,
-                    &date,
-                    &fonts.notch_date,
-                    row(0.29, 0.41),
-                    dim.with_alpha(dim.a * open),
-                );
+                0.0
+            };
+
+            // Compact view, fading out as the panel takes over. It keeps its
+            // own proportions instead of stretching with the window.
+            let a = open * (1.0 - panel);
+            if a > 0.01 {
+                let ch = h.min(compact_h);
+                let row = |top: f32, bottom: f32| [0.0, ch * top, w, ch * bottom];
+                text::draw(dc, &clock, &fonts.notch_large, row(0.03, 0.31), fade(text, a));
+                text::draw(dc, &date, &fonts.notch_date, row(0.29, 0.41), fade(dim, a));
                 // Up to three rows (CPU, GPU, memory and network) share the
                 // lower half evenly.
                 let (top, bottom) = (0.46, 0.94);
                 let step = (bottom - top) / rows.len().max(1) as f32;
                 for (k, line) in rows.iter().enumerate() {
-                    let a = top + step * k as f32;
-                    text::draw(
+                    let y = top + step * k as f32;
+                    text::draw(dc, line, &fonts.sensors, row(y, y + step), fade(text, a * 0.92));
+                }
+            }
+            if panel > 0.01 {
+                self.draw_panel(dc, &clock, &date, panel);
+            }
+        });
+    }
+
+    /// The indicator panel at opacity `a`.
+    fn draw_panel(&self, dc: &gfx::DeviceContext, clock: &str, date: &str, a: f32) {
+        let fonts = &self.fonts;
+        let p = self.palette;
+        let scale = self.monitor.scale() as f32;
+        let layout = &self.notch.panel;
+        let enabled = self.settings.sensors.indicators.to_set();
+        let f = |r: Rect| [r.x as f32, r.y as f32, r.right() as f32, r.bottom() as f32];
+
+        let hd = layout.header;
+        let half = hd.h / 2;
+        text::draw(dc, clock, &fonts.panel_clock, f(hd), fade(p.text, a));
+        text::draw(
+            dc,
+            date,
+            &fonts.panel_date,
+            f(Rect::new(hd.x, hd.y, hd.w, half)),
+            fade(p.text_dim, a),
+        );
+        text::draw(
+            dc,
+            "Ketuk kotak untuk menyalakan atau mematikan",
+            &fonts.panel_hint,
+            f(Rect::new(hd.x, hd.y + half, hd.w, hd.h - half)),
+            fade(p.text_dim, a * 0.8),
+        );
+
+        for row in &layout.rows {
+            text::draw(
+                dc,
+                row.title,
+                &fonts.group,
+                f(row.title_rect),
+                fade(p.text_dim, a),
+            );
+            for tile in &row.tiles {
+                let id = tile.id;
+                let on = enabled.contains(id);
+                let hovered = self.notch.hover == Some(PanelHit::Tile(id));
+                let radius = 10.0 * scale;
+                let bg = if hovered {
+                    // Clearly brighter than its neighbours, even over a busy wallpaper.
+                    p.active.with_alpha((p.active.a * 1.8).min(1.0))
+                } else {
+                    p.hover
+                };
+                gfx::fill_rounded(
+                    dc,
+                    tile.rect,
+                    radius,
+                    fade(bg, a * if on || hovered { 1.0 } else { 0.55 }),
+                );
+                if hovered {
+                    gfx::stroke_rounded(dc, tile.rect, radius, 1.5 * scale, fade(p.accent, a * 0.8));
+                } else if !on {
+                    gfx::stroke_rounded(dc, tile.rect, radius, 1.0 * scale, fade(p.outline, a));
+                }
+
+                let ink = if on { p.text } else { p.text_dim };
+                text::draw(
+                    dc,
+                    sfmt::tile_label(id),
+                    &fonts.tile_label,
+                    f(tile.label),
+                    fade(p.text_dim, a),
+                );
+
+                // The switch: accent track with the knob on the right when on.
+                let sw = tile.switch;
+                let track = if on {
+                    p.accent
+                } else {
+                    p.text_dim.with_alpha(p.text_dim.a * 0.45)
+                };
+                gfx::fill_rounded(dc, sw, sw.h as f32 / 2.0, fade(track, a));
+                let knob_r = sw.h as f32 / 2.0 - 2.0 * scale;
+                let knob_x = if on {
+                    sw.right() as f32 - sw.h as f32 / 2.0
+                } else {
+                    sw.x as f32 + sw.h as f32 / 2.0
+                };
+                gfx::fill_circle(dc, knob_x, sw.y as f32 + sw.h as f32 / 2.0, knob_r, fade(KNOB, a));
+
+                let reading = self.snapshot.get(id);
+                let value = if !on {
+                    "Mati".to_string()
+                } else {
+                    let v = sfmt::value(id, reading.value);
+                    // Estimates are marked so nobody mistakes them for a measurement.
+                    match (reading.value, reading.quality) {
+                        (Some(_), Quality::Estimated) => format!("\u{2248} {v}"),
+                        _ => v,
+                    }
+                };
+                text::draw(dc, &value, &fonts.tile_value, f(tile.value), fade(ink, a));
+
+                if on {
+                    let values: Vec<f32> = self.history[id.index()].iter().collect();
+                    let (floor, ceiling) = sfmt::graph_range(id);
+                    let points = stage::graph_points(&values, tile.graph, floor, ceiling);
+                    gfx::graph(
                         dc,
-                        line,
-                        &fonts.sensors,
-                        row(a, a + step),
-                        text.with_alpha(open * 0.92),
+                        &points,
+                        tile.graph.bottom() as f32,
+                        1.5 * scale,
+                        fade(p.accent, a * 0.9),
+                        fade(p.accent, a * 0.16),
                     );
                 }
             }
-        });
+        }
     }
 
     fn schedule_clock(&self) {
@@ -795,27 +975,66 @@ impl Shell {
 
     // ---- notch animation ---------------------------------------------------
 
-    fn set_expanded(&mut self, expanded: bool) {
-        if self.notch.expanded == expanded {
+    fn stage_size(&self, stage: Stage) -> (f64, f64) {
+        match stage {
+            Stage::Pill => self.metrics.notch_collapsed,
+            Stage::Compact => self.metrics.notch_expanded,
+            Stage::Panel => self.metrics.notch_panel,
+        }
+    }
+
+    fn set_stage(&mut self, next: Stage) {
+        let before = self.notch.stage;
+        if before == next {
             return;
         }
-        self.notch.expanded = expanded;
-        let (w, h) = if expanded {
-            self.metrics.notch_expanded
-        } else {
-            self.metrics.notch_collapsed
-        };
+        self.notch.stage = next;
+        self.notch.hover = None;
+        self.notch.panel_fading = before == Stage::Panel;
+        let (w, h) = self.stage_size(next);
         self.notch.width.set_target(w);
         self.notch.height.set_target(h);
         self.last_frame = Instant::now();
         // Indicators are only on screen while the notch is open; the sensor
         // thread sleeps the rest of the time.
-        if let Some(s) = &self.sensors {
-            s.send(if expanded {
+        if before.shows_indicators() != next.shows_indicators()
+            && let Some(s) = &self.sensors
+        {
+            if next.shows_indicators() {
+                self.carry_over = CARRY_OVER_SAMPLES;
+            }
+            s.send(if next.shows_indicators() {
                 SensorCommand::Resume
             } else {
                 SensorCommand::Pause
             });
+        }
+    }
+
+    /// A click or tap on the notch at (x, y).
+    fn click_notch(&mut self, x: i32, y: i32) {
+        let hover = self.settings.notch.expand_on_hover;
+        if self.notch.stage == Stage::Panel {
+            match self.notch.panel.hit(x, y) {
+                Some(PanelHit::Tile(id)) => self.toggle_indicator(id),
+                Some(PanelHit::Header) => self.set_stage(Stage::Panel.on_header(hover)),
+                None => {}
+            }
+        } else {
+            self.set_stage(self.notch.stage.on_tap());
+        }
+    }
+
+    fn hover_notch(&mut self, x: i32, y: i32) {
+        self.set_stage(self.notch.stage.on_hover(self.settings.notch.expand_on_hover));
+        let hit = if self.notch.stage == Stage::Panel && !self.animating() {
+            self.notch.panel.hit(x, y)
+        } else {
+            None
+        };
+        if hit != self.notch.hover {
+            self.notch.hover = hit;
+            self.draw_notch();
         }
     }
 
@@ -829,6 +1048,9 @@ impl Shell {
         self.last_frame = now;
         self.notch.width.step(dt);
         self.notch.height.step(dt);
+        if !self.animating() {
+            self.notch.panel_fading = false;
+        }
         self.place_notch();
         self.draw_notch();
     }
@@ -868,11 +1090,9 @@ impl Shell {
             let on_notch = event.window == notch_id;
             let on_bar = event.window == bar_id;
             match event.kind {
-                EventKind::MouseMove { .. } if on_notch => {
+                EventKind::MouseMove { x, y } if on_notch => {
                     self.notch.pane.window.track_leave();
-                    if self.settings.notch.expand_on_hover {
-                        self.set_expanded(true);
-                    }
+                    self.hover_notch(x, y);
                 }
                 EventKind::MouseMove { x, y } if on_bar => {
                     self.bar.window.track_leave();
@@ -884,7 +1104,7 @@ impl Shell {
                 }
                 EventKind::MouseLeave if on_notch => {
                     self.notch.pane.window.leave_delivered();
-                    self.set_expanded(false);
+                    self.set_stage(Stage::Pill.on_leave());
                 }
                 EventKind::MouseLeave if on_bar => {
                     self.bar.window.leave_delivered();
@@ -892,12 +1112,9 @@ impl Shell {
                         self.draw_bar();
                     }
                 }
-                // Tap opens; a second tap closes unless hover already keeps
-                // it open (a mouse click must not collapse it under the cursor).
-                EventKind::Click { .. } if on_notch => {
-                    let open = !self.notch.expanded || self.settings.notch.expand_on_hover;
-                    self.set_expanded(open);
-                }
+                // Each tap opens one step further; in the panel a tap on a
+                // tile toggles that indicator and the header steps back.
+                EventKind::Click { x, y } if on_notch => self.click_notch(x, y),
                 EventKind::Click { x, y } if on_bar => self.click_bar(x, y),
                 EventKind::RightClick { x, y } if on_bar => {
                     let keep = match self.hit(x, y) {
@@ -918,6 +1135,7 @@ impl Shell {
                     self.schedule_clock();
                 }
                 EventKind::Timer(TIMER_CONFIG) => self.poll_config(),
+                EventKind::Timer(TIMER_SAVE) => self.flush_save(),
                 EventKind::Timer(TIMER_TASKS) => {
                     self.bar.window.kill_timer(TIMER_TASKS);
                     self.refresh_tasks();
@@ -948,8 +1166,19 @@ impl Shell {
                 EventKind::DisplayChange | EventKind::DpiChanged => self.refresh_monitor(),
                 EventKind::SensorsReady => {
                     if let Some(snap) = self.sensors.as_ref().and_then(Sensors::latest) {
-                        self.snapshot = snap;
-                        if self.notch.expanded && !self.animating() {
+                        // Graphs get only fresh values; the display may
+                        // borrow for a moment after the notch opens.
+                        self.snapshot = if self.carry_over > 0 {
+                            self.carry_over -= 1;
+                            snap.filled_from(&self.snapshot)
+                        } else {
+                            snap
+                        };
+                        let enabled = self.settings.sensors.indicators.to_set();
+                        for id in enabled.iter() {
+                            self.history[id.index()].push(snap.value(id));
+                        }
+                        if self.notch.stage.shows_indicators() && !self.animating() {
                             self.draw_notch();
                         }
                     }
@@ -1036,6 +1265,7 @@ pub fn run(store: ConfigStore, mut settings: Settings, state_dir: PathBuf) -> Ex
             break;
         }
     }
+    shell.flush_save();
     drop(shell);
     sd_win::taskbar::restore_all();
     tracing::info!("shell stopped; Windows taskbar restored");

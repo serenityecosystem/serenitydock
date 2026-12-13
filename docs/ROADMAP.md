@@ -18,8 +18,8 @@ A phase's status changes inside that phase's own pull request, which is merged o
 | 3 | Taskbar | Done |
 | 4a | Built-in sensors | Done |
 | 4b | LibreHardwareMonitor helper | Done |
-| 5 | Indicator panel in the notch | Next |
-| 6 | Settings, tray, autostart, multiple monitors | Planned |
+| 5 | Indicator panel in the notch | Done |
+| 6 | Settings, tray, autostart, multiple monitors | Next |
 | 7 | Hardening and 1.0 release | Planned |
 
 ## 0. Architecture: Done
@@ -63,11 +63,14 @@ Native Rust stack, crate layout, threading model and the sensor design in [SENSO
 - `--install-helper` registers a scheduled task with administrator approval once; the app starts it on demand.
 - Needs the PawnIO driver for CPU and motherboard sensors.
 
-## 5. Indicator panel in the notch: Next
+## 5. Indicator panel in the notch: Done
 
-Indicators grouped by CPU, GPU, memory and network, and power, with small history graphs.
+- Three stages: pill (clock), compact (clock, date, summary rows), panel (every indicator).
+- The panel groups tiles by CPU, GPU, memory and network, and power. Each tile shows the value, a one-minute graph and a switch.
+- Tapping a tile turns that indicator on or off; the change applies at once and is saved to `config.toml` shortly after.
+- Estimates are marked with ≈. Tiles are at least 44 px in touch mode.
 
-## 6. Settings, tray, autostart, multiple monitors: Planned
+## 6. Settings, tray, autostart, multiple monitors: Next
 
 Settings window, tray icon, start with Windows, a tray area in the bar for `hidden` mode, a bar on every monitor, automatic touch detection.
 

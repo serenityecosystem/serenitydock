@@ -20,6 +20,34 @@ pub fn label(id: SensorId) -> &'static str {
     }
 }
 
+/// Label inside a panel tile. The row already names the device, so this
+/// says only what is measured.
+pub fn tile_label(id: SensorId) -> &'static str {
+    match id {
+        SensorId::CpuLoad | SensorId::GpuLoad => "Beban",
+        SensorId::CpuTemp | SensorId::GpuTemp => "Suhu",
+        SensorId::CpuClock | SensorId::GpuClock => "Clock",
+        SensorId::CpuFan | SensorId::GpuFan => "Kipas",
+        SensorId::RamLoad => "RAM terpakai",
+        SensorId::NetDown => "Unduh",
+        SensorId::NetUp => "Unggah",
+        SensorId::PowerTotal => "Total",
+    }
+}
+
+/// Bottom and usual top of a history graph. Values above the top stretch
+/// the graph, so these only keep small readings from looking dramatic.
+pub fn graph_range(id: SensorId) -> (f32, f32) {
+    match id.unit() {
+        Unit::Percent => (0.0, 100.0),
+        Unit::Celsius => (20.0, 90.0),
+        Unit::Megahertz => (0.0, 5000.0),
+        Unit::Rpm => (0.0, 3000.0),
+        Unit::BytesPerSecond => (0.0, 1024.0 * 1024.0),
+        Unit::Watt => (0.0, 300.0),
+    }
+}
+
 /// Format a value in the unit of `id`; `None` shows as an en dash.
 pub fn value(id: SensorId, v: Option<f32>) -> String {
     let Some(v) = v.filter(|v| v.is_finite()) else {
@@ -93,6 +121,15 @@ pub fn notch_rows(snap: &crate::Snapshot, enabled: sd_core::sensor::SensorSet) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tile_labels_are_short_and_ranges_are_sane() {
+        for id in SensorId::ALL {
+            assert!(!tile_label(id).is_empty() && tile_label(id).chars().count() <= 14);
+            let (lo, hi) = graph_range(id);
+            assert!(lo < hi);
+        }
+    }
     use crate::{Reading, Snapshot};
     use sd_core::sensor::SensorSet;
 

@@ -85,6 +85,20 @@ impl Snapshot {
     pub fn value(&self, id: SensorId) -> Option<f32> {
         self.get(id).value
     }
+
+    /// This snapshot with gaps filled from `older`. Used right after the
+    /// sensor thread resumes: rates and loads need two samples, so the first
+    /// one lacks them and the display would jump. Values present here always
+    /// win; only missing ones are borrowed.
+    pub fn filled_from(&self, older: &Snapshot) -> Snapshot {
+        let mut out = *self;
+        for (slot, old) in out.readings.iter_mut().zip(older.readings.iter()) {
+            if slot.value.is_none() && old.value.is_some() {
+                *slot = *old;
+            }
+        }
+        out
+    }
 }
 
 /// Scratch space a provider writes into during one sample.
@@ -118,6 +132,39 @@ impl Values {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gaps_are_filled_but_fresh_values_win() {
+        let mut old = Snapshot::default();
+        old.readings[SensorId::CpuLoad.index()] = Reading {
+            value: Some(10.0),
+            source: Source::Sysinfo,
+            quality: Quality::Measured,
+        };
+        old.readings[SensorId::CpuTemp.index()] = Reading {
+            value: Some(40.0),
+            source: Source::AcpiZone,
+            quality: Quality::Estimated,
+        };
+        let mut new = Snapshot {
+            seq: 7,
+            ..Snapshot::default()
+        };
+        new.readings[SensorId::CpuTemp.index()] = Reading {
+            value: Some(55.0),
+            source: Source::Lhm,
+            quality: Quality::Measured,
+        };
+        let merged = new.filled_from(&old);
+        assert_eq!(merged.seq, 7);
+        assert_eq!(merged.value(SensorId::CpuLoad), Some(10.0), "gap borrowed");
+        assert_eq!(
+            merged.get(SensorId::CpuTemp).source,
+            Source::Lhm,
+            "fresh value kept"
+        );
+        assert_eq!(merged.value(SensorId::RamLoad), None, "nothing to borrow");
+    }
 
     #[test]
     fn non_finite_values_are_dropped() {

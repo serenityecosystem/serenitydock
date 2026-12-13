@@ -18,7 +18,7 @@ Notch dinamis dan taskbar untuk Windows 10 dan 11, ditulis dalam Rust native.
 </div>
 
 > [!NOTE]
-> Masih dalam pengembangan: Fase 4b dari 7 sudah selesai. Lihat [roadmap](docs/ROADMAP.id.md).
+> Masih dalam pengembangan: Fase 5 dari 7 sudah selesai. Lihat [roadmap](docs/ROADMAP.id.md).
 
 ## Fitur
 
@@ -32,7 +32,7 @@ Notch dinamis dan taskbar untuk Windows 10 dan 11, ditulis dalam Rust native.
 | Ukuran untuk layar sentuh | Tersedia |
 | Beban dan clock CPU, GPU (NVIDIA), RAM, jaringan, daya baterai | Tersedia |
 | Suhu dan kipas CPU, GPU AMD dan Intel, daya PC desktop (helper perangkat keras) | Tersedia |
-| Panel indikator per kategori di notch | Fase 5 |
+| Panel indikator di notch: kotak per kategori, grafik satu menit, ketuk untuk menyalakan atau mematikan tiap indikator | Tersedia |
 | Jendela pengaturan, ikon tray, start with Windows, multi-monitor | Fase 6 |
 
 ## Persyaratan
@@ -77,7 +77,10 @@ target\release\serenitydock.exe --install-helper
 | Klik tombol titik-titik di kiri | Membuka menu Start |
 | Klik kanan aplikasi | Jendela baru, sematkan atau lepas, tutup |
 | Klik kanan area kosong atau notch | Buka pengaturan, keluar |
-| Sorot atau sentuh notch | Menampilkan jam, tanggal, dan bacaan perangkat keras |
+| Sorot atau sentuh notch | Menampilkan jam, tanggal, dan ringkasan bacaan |
+| Klik atau sentuh notch yang terbuka | Membuka panel indikator |
+| Sentuh kotak di panel | Menyalakan atau mematikan indikator itu (tersimpan otomatis) |
+| Klik baris atas panel, atau jauhkan kursor | Menutup panel |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> | Keluar dan mengembalikan taskbar Windows |
 
 Bar dan notch bersembunyi saat ada aplikasi layar penuh.
@@ -123,8 +126,8 @@ Log: `%LOCALAPPDATA%\SerenityDock\logs\`. Mode portabel: buat file kosong `seren
 | 0–3 | Arsitektur, fondasi, render, taskbar | Selesai |
 | 4a | Sensor bawaan | Selesai |
 | 4b | Helper LibreHardwareMonitor | Selesai |
-| 5 | Panel indikator di notch | Berikutnya |
-| 6 | Pengaturan, tray, autostart, multi-monitor | Direncanakan |
+| 5 | Panel indikator di notch | Selesai |
+| 6 | Pengaturan, tray, autostart, multi-monitor | Berikutnya |
 | 7 | Uji ketahanan dan rilis 1.0 | Direncanakan |
 
 Rincian: [docs/ROADMAP.id.md](docs/ROADMAP.id.md).
@@ -140,5 +143,7 @@ cargo test --workspace
 `crates/sd-core` berisi logika tanpa Windows API, `crates/sd-sensors` rantai sensor dan protokol helper, `crates/sd-win` semua kode Windows API (satu-satunya crate dengan `unsafe`), `crates/sd-app` executable-nya, dan `helper/` helper perangkat keras .NET (`dotnet test helper/SerenityDock.HwHelper.Tests`). Lihat [arsitektur](docs/ARCHITECTURE.md), [sensor](docs/SENSORS.md), dan [pengujian](docs/TESTING.md).
 
 ## Lisensi
+
+© 2026 Serenity Creative Labs, part of Serenity Ecosystem.
 
 [Apache License 2.0](LICENSE). Serenity Dock adalah proyek independen milik [serenityecosystem](https://github.com/serenityecosystem), ditulis dari nol. Helper perangkat keras memakai LibreHardwareMonitorLib dengan lisensi MPL-2.0; lihat [NOTICE](NOTICE).

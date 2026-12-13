@@ -15,7 +15,8 @@
     <AssemblyName>SerenityDock.HwHelper</AssemblyName>
     <RootNamespace>SerenityDock.HwHelper</RootNamespace>
     <Version>0.1.0</Version>
-    <Company>serenityecosystem</Company>
+    <Company>Serenity Creative Labs</Company>
+    <Copyright>© 2026 Serenity Creative Labs, part of Serenity Ecosystem.</Copyright>
     <Product>Serenity Dock</Product>
     <Description>Serenity Dock hardware helper (LibreHardwareMonitor)</Description>
   </PropertyGroup>
