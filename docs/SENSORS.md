@@ -50,7 +50,7 @@ pub trait Provider: Send {
 
 ## Thread dan channel
 
-- Interval default 1000 ms, dibatasi 500–5000 ms.
+- Interval default 1000 ms, dibatasi 500 sampai 5000 ms.
 - **Ke UI:** `sync_channel(1)` + `try_send`. Kalau slot masih terisi, snapshot baru menggantikan yang lama, lalu satu `PostMessageW` (digabung lewat `AtomicBool`) membangunkan thread UI.
 - **Dari UI:** channel `bounded(8)` untuk `SetEnabled(SensorSet)`, `SetInterval`, `Pause`, `Resume`, dan `Shutdown`.
 - Polling berhenti saat layar mati, sesi terkunci, atau tidak ada indikator yang terlihat.

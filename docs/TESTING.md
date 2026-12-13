@@ -21,6 +21,45 @@ cargo test -p sd-win --test surfaces -- --ignored --test-threads=1
 | `every_backdrop_mode_applies_and_draws` | keempat backdrop bisa dipasang dan teks bisa digambar tanpa error |
 | `surfaces_do_not_leak_handles_or_gdi_objects` | 25 siklus buat-pakai-hapus jendela + surface; jumlah handle kernel, objek GDI, dan objek USER harus tetap datar |
 
+## Checklist manual Fase 3
+
+Jalankan `cargo run --release`. Sebelum mulai, catat posisi ikon desktop dan setelan taskbar Windows Anda (Settings › Personalization › Taskbar).
+
+**Isi bar**
+- [ ] Saat pertama kali dijalankan, aplikasi yang disematkan di taskbar Windows muncul di bar.
+- [ ] Jendela yang sedang terbuka muncul dengan ikonnya; aplikasi yang sama dengan beberapa jendela hanya punya satu tombol.
+- [ ] Aplikasi yang aktif punya latar sedikit lebih terang dan garis indikator yang lebih panjang.
+- [ ] Membuka dan menutup aplikasi membuat tombol muncul dan hilang dalam waktu kurang dari setengah detik.
+- [ ] Aplikasi UWP atau Store (Kalkulator, Pengaturan, Terminal) tampil dengan ikon yang benar.
+
+**Klik**
+- [ ] Klik aplikasi tersemat yang belum terbuka: aplikasinya terbuka.
+- [ ] Klik aplikasi yang terbuka di belakang: jendelanya maju ke depan.
+- [ ] Klik aplikasi yang sedang aktif: jendelanya diminimalkan. Klik lagi: muncul kembali.
+- [ ] Aplikasi dengan dua jendela: klik berulang berpindah di antara keduanya.
+- [ ] Klik tombol titik-titik di kiri: menu Start terbuka.
+- [ ] Klik kanan ikon: menu muncul. Coba "Sematkan ke bar", lalu "Lepas dari bar"; perubahan tersimpan di `config.toml`.
+- [ ] Klik kanan area kosong bar dan notch: menu Buka pengaturan dan Keluar muncul; tidak ada lagi yang langsung keluar.
+
+**Area layar** (`reserve_space = true`)
+- [ ] Maximize sebuah jendela: tepi bawahnya berhenti di atas bar, tidak tertutup.
+- [ ] `reserve_space = false`: jendela maximize kembali memenuhi layar, bar mengambang di atasnya.
+
+**Taskbar Windows**
+- [ ] `native_taskbar = "auto_hide"`: taskbar Windows tersembunyi dan muncul saat kursor ke tepi bawah.
+- [ ] `native_taskbar = "hidden"`: taskbar Windows hilang sepenuhnya; bar turun ke tepi layar.
+- [ ] Kembali ke `"coexist"`: taskbar Windows muncul lagi dengan setelan aslinya.
+- [ ] Dalam mode `hidden`, pilih Keluar dari menu: taskbar Windows kembali seperti semula.
+- [ ] Dalam mode `hidden`, tekan Ctrl+Alt+Shift+R: aplikasi keluar dan taskbar kembali.
+- [ ] Dalam mode `hidden`, hentikan paksa lewat Task Manager. Taskbar tetap tersembunyi. Jalankan `serenitydock --restore-taskbar`: taskbar kembali. Ulangi, lalu jalankan `serenitydock` biasa: taskbar juga dipulihkan saat start.
+- [ ] Restart Explorer (Task Manager › Windows Explorer › Restart): bar tetap di tempatnya dan mode taskbar dipasang ulang.
+
+**Layar penuh**
+- [ ] Video YouTube layar penuh (F11 atau tombol fullscreen) atau game: bar dan notch hilang, lalu muncul lagi saat keluar dari layar penuh.
+
+**Efisiensi**
+- [ ] Saat diam, CPU `serenitydock.exe` tetap 0% di Task Manager.
+
 ## Checklist manual Fase 2
 
 Jalankan `cargo run --release`, lalu periksa satu per satu. Hal yang tidak sesuai harap dicatat beserta screenshot dan isi log (`serenitydock --paths` menunjukkan lokasinya).

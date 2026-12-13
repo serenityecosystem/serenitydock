@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Serenity Dock">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1E2A44"/>
+      <stop offset="1" stop-color="#0E1424"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.14"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8AC4FF"/>
+      <stop offset="1" stop-color="#B9A4FF"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <rect x="88" y="50" width="80" height="26" rx="13" fill="url(#glass)" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5"/>
+  <circle cx="108" cy="63" r="4" fill="url(#accent)"/>
+  <rect x="120" y="60" width="34" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.55"/>
+  <rect x="40" y="166" width="176" height="44" rx="16" fill="url(#glass)" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.5"/>
+  <rect x="62" y="178" width="20" height="20" rx="6" fill="#FFFFFF" fill-opacity="0.78"/>
+  <rect x="94" y="178" width="20" height="20" rx="6" fill="#FFFFFF" fill-opacity="0.55"/>
+  <rect x="126" y="178" width="20" height="20" rx="6" fill="#FFFFFF" fill-opacity="0.55"/>
+  <rect x="158" y="178" width="20" height="20" rx="6" fill="#FFFFFF" fill-opacity="0.55"/>
+  <rect x="64" y="203" width="16" height="3" rx="1.5" fill="url(#accent)"/>
+  <path d="M128 98 C 150 112, 150 136, 128 150 C 106 136, 106 112, 128 98 Z" fill="url(#accent)" fill-opacity="0.9"/>
+</svg>

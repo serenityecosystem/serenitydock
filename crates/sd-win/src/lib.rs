@@ -9,6 +9,8 @@
 //! the platform-independent tests run in Linux CI.
 
 #[cfg(windows)]
+pub mod appbar;
+#[cfg(windows)]
 pub mod comp;
 #[cfg(windows)]
 pub mod console;
@@ -17,11 +19,23 @@ pub mod dwm;
 #[cfg(windows)]
 mod effect;
 #[cfg(windows)]
+pub mod gfx;
+#[cfg(windows)]
+pub mod input;
+#[cfg(windows)]
+pub mod menu;
+#[cfg(windows)]
 pub mod monitor;
 #[cfg(windows)]
 pub mod os;
 #[cfg(windows)]
+pub mod shell;
+#[cfg(windows)]
 pub mod single_instance;
+#[cfg(windows)]
+pub mod taskbar;
+#[cfg(windows)]
+pub mod tasks;
 #[cfg(windows)]
 pub mod text;
 #[cfg(windows)]

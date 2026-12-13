@@ -14,6 +14,7 @@ pub mod paths;
 pub mod sensor;
 pub mod spring;
 pub mod style;
+pub mod taskbar;
 
 /// Product name as shown to users.
 pub const APP_NAME: &str = "Serenity Dock";

@@ -11,24 +11,30 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use sd_core::geometry::Rect;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+    UnregisterHotKey,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
     HWND_TOPMOST, IDC_ARROW, KillTimer, LoadCursorW, MA_NOACTIVATE, MSG, PM_REMOVE, PeekMessageW,
-    PostQuitMessage, RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOOWNERZORDER,
-    SetTimer, SetWindowPos, ShowWindow, TranslateMessage, UnregisterClassW, WM_CLOSE, WM_DESTROY,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_QUIT, WM_RBUTTONUP,
-    WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_POPUP,
+    PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
+    SWP_NOOWNERZORDER, SetTimer, SetWindowPos, ShowWindow, TranslateMessage, UnregisterClassW, WM_CLOSE,
+    WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_HOTKEY, WM_LBUTTONUP, WM_MOUSEACTIVATE,
+    WM_MOUSEMOVE, WM_QUERYENDSESSION, WM_QUIT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW,
+    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::PCWSTR;
 
 use crate::wide;
+
+pub use windows::Win32::UI::Input::KeyboardAndMouse::{MOD_ALT, MOD_CONTROL, MOD_SHIFT};
 
 /// Most events kept between two drains. Mouse moves are coalesced, so this is
 /// only reached if the app stops draining; older events are then dropped.
@@ -59,6 +65,17 @@ pub enum EventKind {
     DisplayChange,
     DpiChanged,
     CloseRequested,
+    /// A window appeared, vanished, changed title, was minimized or cloaked.
+    TasksChanged,
+    ForegroundChanged,
+    /// ABN_* notification for our AppBar.
+    AppBar {
+        code: u32,
+        data: isize,
+    },
+    Hotkey(i32),
+    /// Explorer restarted; AppBars and taskbar changes must be redone.
+    ExplorerRestarted,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,9 +88,18 @@ thread_local! {
     static QUEUE: RefCell<VecDeque<Event>> = const { RefCell::new(VecDeque::new()) };
 }
 
-fn push(event: Event) {
+/// Message id Explorer broadcasts when its taskbar is (re)created.
+static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
+
+pub(crate) fn push_event(event: Event) {
     QUEUE.with(|q| {
         let Ok(mut q) = q.try_borrow_mut() else { return };
+        // Change notifications come in bursts; one pending copy is enough.
+        if matches!(event.kind, EventKind::TasksChanged | EventKind::ForegroundChanged)
+            && q.iter().any(|e| *e == event)
+        {
+            return;
+        }
         if let EventKind::MouseMove { .. } = event.kind
             && let Some(last) = q.back_mut()
             && last.window == event.window
@@ -106,8 +132,31 @@ fn lparam_point(lparam: LPARAM) -> (i32, i32) {
 
 extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let id = WindowId(hwnd.0 as isize);
-    let event = |kind| push(Event { window: id, kind });
+    let event = |kind| push_event(Event { window: id, kind });
+    let taskbar_created = TASKBAR_CREATED.load(Ordering::Relaxed);
+    if taskbar_created != 0 && msg == taskbar_created {
+        event(EventKind::ExplorerRestarted);
+        return LRESULT(0);
+    }
     match msg {
+        // Logoff or shutdown: put the Windows taskbar back right here. The
+        // process may be terminated as soon as this returns, so it cannot
+        // wait for the event queue.
+        WM_QUERYENDSESSION => return LRESULT(1),
+        WM_ENDSESSION => {
+            if wparam.0 != 0 {
+                crate::taskbar::restore_all();
+            }
+            return LRESULT(0);
+        }
+        WM_HOTKEY => event(EventKind::Hotkey(wparam.0 as i32)),
+        crate::appbar::WM_APPBAR => {
+            event(EventKind::AppBar {
+                code: wparam.0 as u32,
+                data: lparam.0,
+            });
+            return LRESULT(0);
+        }
         // Clicking the bar must never steal focus from the user's window.
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         WM_MOUSEMOVE => {
@@ -172,6 +221,9 @@ impl WindowClass {
         if unsafe { RegisterClassExW(&class) } == 0 {
             return Err(windows::core::Error::from_thread());
         }
+        // SAFETY: static, NUL-terminated message name.
+        let id = unsafe { RegisterWindowMessageW(windows::core::w!("TaskbarCreated")) };
+        TASKBAR_CREATED.store(id, Ordering::Relaxed);
         Ok(WindowClass { name })
     }
 
@@ -198,6 +250,7 @@ impl Drop for WindowClass {
 pub struct Window {
     hwnd: HWND,
     tracking_leave: bool,
+    hotkeys: Vec<i32>,
     // Keeps the class registered while this window exists.
     _class: Rc<WindowClass>,
 }
@@ -228,6 +281,7 @@ impl Window {
         Ok(Window {
             hwnd,
             tracking_leave: false,
+            hotkeys: Vec::new(),
             _class: Rc::clone(class),
         })
     }
@@ -291,10 +345,25 @@ impl Window {
         // SAFETY: as above; killing a timer that does not exist is harmless.
         let _ = unsafe { KillTimer(Some(self.hwnd), id) };
     }
+
+    /// System-wide hotkey delivered as `EventKind::Hotkey(id)`. Returns false
+    /// if another program already owns the combination.
+    pub fn register_hotkey(&mut self, id: i32, modifiers: HOT_KEY_MODIFIERS, vk: u32) -> bool {
+        // SAFETY: bound to our window; released in Drop.
+        let ok = unsafe { RegisterHotKey(Some(self.hwnd), id, modifiers | MOD_NOREPEAT, vk) }.is_ok();
+        if ok {
+            self.hotkeys.push(id);
+        }
+        ok
+    }
 }
 
 impl Drop for Window {
     fn drop(&mut self) {
+        for id in self.hotkeys.drain(..) {
+            // SAFETY: registered by `register_hotkey` on this window.
+            let _ = unsafe { UnregisterHotKey(Some(self.hwnd), id) };
+        }
         // SAFETY: we created this window on this thread and destroy it once.
         // Timers bound to it go away with it.
         let _ = unsafe { DestroyWindow(self.hwnd) };
@@ -357,10 +426,10 @@ mod tests {
     #[test]
     fn mouse_moves_coalesce_per_window() {
         drain_events();
-        push(ev(1, EventKind::MouseMove { x: 1, y: 1 }));
-        push(ev(1, EventKind::MouseMove { x: 2, y: 2 }));
-        push(ev(2, EventKind::MouseMove { x: 3, y: 3 }));
-        push(ev(2, EventKind::MouseLeave));
+        push_event(ev(1, EventKind::MouseMove { x: 1, y: 1 }));
+        push_event(ev(1, EventKind::MouseMove { x: 2, y: 2 }));
+        push_event(ev(2, EventKind::MouseMove { x: 3, y: 3 }));
+        push_event(ev(2, EventKind::MouseLeave));
         let events = drain_events();
         assert_eq!(
             events,
@@ -377,7 +446,7 @@ mod tests {
     fn queue_is_bounded() {
         drain_events();
         for i in 0..(QUEUE_CAP + 50) {
-            push(ev(1, EventKind::Timer(i)));
+            push_event(ev(1, EventKind::Timer(i)));
         }
         let events = drain_events();
         assert_eq!(events.len(), QUEUE_CAP);

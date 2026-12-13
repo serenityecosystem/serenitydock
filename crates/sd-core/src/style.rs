@@ -49,6 +49,12 @@ pub struct Palette {
     pub text_dim: Rgba,
     /// Hairline around the shapes so they read against any wallpaper.
     pub outline: Rgba,
+    /// Button background under the pointer.
+    pub hover: Rgba,
+    /// Button background of the app in front.
+    pub active: Rgba,
+    /// Running/active indicator.
+    pub accent: Rgba,
 }
 
 impl Palette {
@@ -60,6 +66,9 @@ impl Palette {
                 text: Rgba::rgb8(0xF2, 0xF3, 0xF5),
                 text_dim: Rgba::rgb8(0xF2, 0xF3, 0xF5).with_alpha(0.62),
                 outline: Rgba::rgb8(0xFF, 0xFF, 0xFF).with_alpha(0.10),
+                hover: Rgba::rgb8(0xFF, 0xFF, 0xFF).with_alpha(0.08),
+                active: Rgba::rgb8(0xFF, 0xFF, 0xFF).with_alpha(0.13),
+                accent: Rgba::rgb8(0x8A, 0xC4, 0xFF),
             }
         } else {
             Palette {
@@ -67,6 +76,9 @@ impl Palette {
                 text: Rgba::rgb8(0x16, 0x17, 0x1A),
                 text_dim: Rgba::rgb8(0x16, 0x17, 0x1A).with_alpha(0.60),
                 outline: Rgba::rgb8(0x00, 0x00, 0x00).with_alpha(0.08),
+                hover: Rgba::rgb8(0x00, 0x00, 0x00).with_alpha(0.06),
+                active: Rgba::rgb8(0x00, 0x00, 0x00).with_alpha(0.10),
+                accent: Rgba::rgb8(0x00, 0x5F, 0xB8),
             }
         }
     }

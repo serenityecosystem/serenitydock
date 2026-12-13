@@ -4,6 +4,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/), versions follow [SemVer
 
 ## [Unreleased]
 
+### Added (Fase 3)
+- Bar berisi aplikasi tersemat dan jendela yang terbuka, dikelompokkan per aplikasi, dengan ikon dari shell Windows.
+- Pin taskbar Windows disalin saat pertama kali dijalankan.
+- Klik untuk membuka, membawa ke depan, meminimalkan, atau beralih jendela; tombol menu Start.
+- Menu klik kanan menggantikan klik kanan yang langsung keluar.
+- AppBar: jendela maximize berhenti di atas bar (`taskbar.reserve_space`).
+- Mode taskbar Windows `auto_hide` dan `hidden`, dengan pemulihan di semua jalur keluar dan `--restore-taskbar`.
+- Hotkey darurat Ctrl+Alt+Shift+R.
+- Bar dan notch bersembunyi saat ada aplikasi layar penuh.
+- `taskbar.alignment`, `taskbar.pins_imported`.
+
+### Changed
+- README dan roadmap ditata ulang; status fase kini diperbarui di dalam PR fase itu sendiri.
+- Opasitas bawaan turun dari 0.72 ke 0.45 agar efek kaca terlihat tanpa harus mengubah pengaturan.
+- Menu klik kanan mengikuti tema terang atau gelap.
+
 ### Added (Fase 2)
 - Bar dan notch sebagai jendela popup non-aktif dengan pohon visual Windows.UI.Composition.
 - Backdrop Mica, Acrylic, Glass (blur Gaussian yang bisa diatur) dan Solid; fallback acrylic DWM di Windows 10 dan solid saat efek transparansi dimatikan.

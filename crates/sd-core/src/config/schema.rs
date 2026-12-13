@@ -105,7 +105,9 @@ impl Default for Appearance {
         Appearance {
             theme: Theme::System,
             backdrop: Backdrop::Acrylic,
-            opacity: 0.72,
+            // Low enough that the blur reads as glass over dark and bright
+            // wallpapers alike; 0.7 and above looks almost solid.
+            opacity: 0.45,
             blur: 40.0,
             corner_radius: 12.0,
         }
@@ -131,7 +133,7 @@ pub enum Backdrop {
     Acrylic,
     /// Composition backdrop with adjustable blur.
     Glass,
-    /// No blur, tint only.
+    /// No blur: the tint at the chosen opacity over the plain desktop.
     Solid,
 }
 
@@ -147,7 +149,11 @@ pub struct Taskbar {
     /// Bar height in logical pixels (before touch scaling).
     pub height: u32,
     pub monitors: MonitorScope,
+    pub alignment: Alignment,
     pub pinned: Vec<PinnedApp>,
+    /// Set once the Windows taskbar pins have been copied on first start, so
+    /// an empty list the user chose stays empty.
+    pub pins_imported: bool,
 }
 
 impl Taskbar {
@@ -163,7 +169,9 @@ impl Default for Taskbar {
             reserve_space: true,
             height: 48,
             monitors: MonitorScope::Primary,
+            alignment: Alignment::Center,
             pinned: Vec::new(),
+            pins_imported: false,
         }
     }
 }
@@ -186,6 +194,14 @@ pub enum NativeTaskbar {
     AutoHide,
     /// Auto-hide plus hide its windows entirely.
     Hidden,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Alignment {
+    #[default]
+    Center,
+    Start,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
