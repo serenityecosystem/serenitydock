@@ -61,6 +61,8 @@ fn main() -> ExitCode {
         }
         cli::Command::CheckConfig => check_config(&paths),
         cli::Command::RestoreTaskbar => restore_taskbar(&paths),
+        cli::Command::InstallHelper => install_helper(),
+        cli::Command::UninstallHelper => uninstall_helper(),
         cli::Command::Headless => {
             let _ = startup(&paths);
             tracing::info!("headless start finished");
@@ -84,6 +86,64 @@ fn restore_taskbar(paths: &AppPaths) -> ExitCode {
         println!("No saved taskbar state; made sure the Windows taskbar is visible.");
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(windows)]
+fn install_helper() -> ExitCode {
+    let Some(app_dir) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(PathBuf::from))
+    else {
+        eprintln!("Cannot tell where serenitydock.exe is.");
+        return ExitCode::FAILURE;
+    };
+    println!("Registering the hardware helper. Windows will ask for administrator approval once.");
+    match sd_win::helper_install::install(&app_dir) {
+        Ok(()) => {
+            println!("Done. Serenity Dock starts the helper by itself when the notch opens.");
+            println!();
+            println!("CPU temperature, fan speeds and CPU power also need the PawnIO driver.");
+            println!("If it is not installed yet:  winget install PawnIO");
+            ExitCode::SUCCESS
+        }
+        Err(e @ sd_win::helper_install::InstallError::HelperMissing(_)) => {
+            eprintln!("{e}.");
+            eprintln!(
+                "Build it first with:  powershell -ExecutionPolicy Bypass -File scripts\\build-helper.ps1"
+            );
+            ExitCode::FAILURE
+        }
+        Err(e) => {
+            eprintln!("Could not register the helper: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(windows)]
+fn uninstall_helper() -> ExitCode {
+    match sd_win::helper_install::uninstall() {
+        Ok(()) => {
+            println!("Hardware helper removed.");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("Could not remove the helper: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn install_helper() -> ExitCode {
+    eprintln!("--install-helper only applies on Windows.");
+    ExitCode::FAILURE
+}
+
+#[cfg(not(windows))]
+fn uninstall_helper() -> ExitCode {
+    eprintln!("--uninstall-helper only applies on Windows.");
+    ExitCode::FAILURE
 }
 
 #[cfg(not(windows))]

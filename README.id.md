@@ -18,7 +18,7 @@ Notch dinamis dan taskbar untuk Windows 10 dan 11, ditulis dalam Rust native.
 </div>
 
 > [!NOTE]
-> Masih dalam pengembangan: Fase 4a dari 7 sudah selesai. Lihat [roadmap](docs/ROADMAP.id.md).
+> Masih dalam pengembangan: Fase 4b dari 7 sudah selesai. Lihat [roadmap](docs/ROADMAP.id.md).
 
 ## Fitur
 
@@ -31,7 +31,7 @@ Notch dinamis dan taskbar untuk Windows 10 dan 11, ditulis dalam Rust native.
 | Backdrop Mica, Acrylic, Glass, atau Solid dengan opasitas dan blur yang bisa diatur | Tersedia |
 | Ukuran untuk layar sentuh | Tersedia |
 | Beban dan clock CPU, GPU (NVIDIA), RAM, jaringan, daya baterai | Tersedia |
-| Suhu dan kipas CPU, GPU non-NVIDIA, daya PC desktop | Fase 4b |
+| Suhu dan kipas CPU, GPU AMD dan Intel, daya PC desktop (helper perangkat keras) | Tersedia |
 | Panel indikator per kategori di notch | Fase 5 |
 | Jendela pengaturan, ikon tray, start with Windows, multi-monitor | Fase 6 |
 
@@ -47,10 +47,23 @@ Build siap pakai akan tersedia di [Releases](https://github.com/serenityecosyste
 ```powershell
 git clone https://github.com/serenityecosystem/serenitydock.git
 cd serenitydock
-cargo build --release
+cargo build --release --workspace
 ```
 
-Hasilnya `target\release\serenitydock.exe`. Untuk ARM64, tambahkan *MSVC ARM64 build tools* lalu jalankan `cargo build --release --target aarch64-pc-windows-msvc`.
+Hasilnya `target\release\serenitydock.exe`. Untuk ARM64, tambahkan *MSVC ARM64 build tools* lalu jalankan `cargo build --release --workspace --target aarch64-pc-windows-msvc`.
+
+### Helper perangkat keras (opsional)
+
+Suhu CPU, kecepatan kipas, GPU AMD dan Intel, serta daya PC desktop dibaca oleh helper kecil berbasis [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor). Helper berjalan dengan hak administrator lewat Task Scheduler, jadi Serenity Dock sendiri tidak pernah memerlukannya.
+
+```powershell
+winget install Microsoft.DotNet.SDK.8     # sekali, untuk mem-build helper
+winget install PawnIO                     # sekali, driver untuk sensor CPU dan motherboard
+powershell -ExecutionPolicy Bypass -File scripts\build-helper.ps1
+target\release\serenitydock.exe --install-helper
+```
+
+`--install-helper` meminta persetujuan administrator satu kali. Setelah itu aplikasi menjalankan helper saat notch dibuka dan menghentikannya saat aplikasi ditutup. Build rilis sudah menyertakan helper di folder `hwhelper`.
 
 > [!TIP]
 > Error `dlltool.exe: program not found` berarti Rust memakai toolchain GNU. Jalankan `rustup set default-host x86_64-pc-windows-msvc`, lalu `cargo clean` dan build ulang.
@@ -72,6 +85,8 @@ Bar dan notch bersembunyi saat ada aplikasi layar penuh.
 | Perintah | Fungsi |
 |---|---|
 | `serenitydock --restore-taskbar` | Mengembalikan taskbar Windows setelah aplikasi dihentikan paksa |
+| `serenitydock --install-helper` | Memasang helper perangkat keras (minta persetujuan administrator satu kali) |
+| `serenitydock --uninstall-helper` | Menghapus helper perangkat keras |
 | `serenitydock --check-config` | Memeriksa `config.toml` |
 | `serenitydock --paths` | Menampilkan lokasi pengaturan, log, dan state |
 | `sd-probe` | Menampilkan semua bacaan perangkat keras di PC ini beserta sumbernya |
@@ -94,6 +109,7 @@ Pengaturan ada di `%APPDATA%\SerenityDock\config.toml` dan diterapkan dalam satu
 | `touch.mode` | `auto`, `always`, `never` | `auto` |
 | `sensors.interval_ms` | `500` sampai `5000` | `1000` |
 | `sensors.indicators.*` | `true`, `false` per indikator | semua `true` |
+| `sensors.use_hardware_helper` | `true`, `false` | `true` |
 
 > [!IMPORTANT]
 > Dengan `native_taskbar = "hidden"`, ikon tray dan jam Windows ikut tersembunyi. Area tray di bar direncanakan di Fase 6.
@@ -106,8 +122,8 @@ Log: `%LOCALAPPDATA%\SerenityDock\logs\`. Mode portabel: buat file kosong `seren
 |:--:|---|:--:|
 | 0–3 | Arsitektur, fondasi, render, taskbar | Selesai |
 | 4a | Sensor bawaan | Selesai |
-| 4b | Helper LibreHardwareMonitor | Berikutnya |
-| 5 | Panel indikator di notch | Direncanakan |
+| 4b | Helper LibreHardwareMonitor | Selesai |
+| 5 | Panel indikator di notch | Berikutnya |
 | 6 | Pengaturan, tray, autostart, multi-monitor | Direncanakan |
 | 7 | Uji ketahanan dan rilis 1.0 | Direncanakan |
 
@@ -121,8 +137,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`crates/sd-core` berisi logika tanpa Windows API, `crates/sd-sensors` rantai sensor, `crates/sd-win` semua kode Windows API (satu-satunya crate dengan `unsafe`), dan `crates/sd-app` executable-nya. Lihat [arsitektur](docs/ARCHITECTURE.md), [sensor](docs/SENSORS.md), dan [pengujian](docs/TESTING.md).
+`crates/sd-core` berisi logika tanpa Windows API, `crates/sd-sensors` rantai sensor dan protokol helper, `crates/sd-win` semua kode Windows API (satu-satunya crate dengan `unsafe`), `crates/sd-app` executable-nya, dan `helper/` helper perangkat keras .NET (`dotnet test helper/SerenityDock.HwHelper.Tests`). Lihat [arsitektur](docs/ARCHITECTURE.md), [sensor](docs/SENSORS.md), dan [pengujian](docs/TESTING.md).
 
 ## Lisensi
 
-[Apache License 2.0](LICENSE). Serenity Dock adalah proyek independen milik [serenityecosystem](https://github.com/serenityecosystem), ditulis dari nol.
+[Apache License 2.0](LICENSE). Serenity Dock adalah proyek independen milik [serenityecosystem](https://github.com/serenityecosystem), ditulis dari nol. Helper perangkat keras memakai LibreHardwareMonitorLib dengan lisensi MPL-2.0; lihat [NOTICE](NOTICE).

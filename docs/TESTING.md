@@ -23,6 +23,35 @@ cargo test -p sd-win --test surfaces -- --ignored --test-threads=1
 
 Test sensor yang memeriksa kebocoran handle (`counters_open_and_close_without_leaking_handles`, 1000 siklus query PDH) berjalan otomatis di CI Windows.
 
+## Checklist manual Fase 4b
+
+Persiapan, sekali saja:
+
+```powershell
+winget install Microsoft.DotNet.SDK.8
+winget install PawnIO
+powershell -ExecutionPolicy Bypass -File scripts\build-helper.ps1
+cargo build --release --workspace
+target\release\serenitydock.exe --install-helper
+```
+
+**Pemasangan**
+- [ ] `dotnet test helper/SerenityDock.HwHelper.Tests` lulus.
+- [ ] `--install-helper` memunculkan satu prompt UAC lalu menulis "Done".
+- [ ] Task Scheduler › Task Scheduler Library › SerenityDock menampilkan task `HwHelper`.
+
+**Bacaan**
+- [ ] `target\release\sd-probe.exe --samples 8`: suhu CPU kini bersumber `LibreHardwareMonitor`, bukan `ACPI zone`. (Helper butuh beberapa detik untuk menyala, karena itu 8 sampel.)
+- [ ] Jalankan `target\release\serenitydock.exe` dan buka notch. Dalam sekitar 5 detik baris CPU menampilkan suhu CPU sungguhan; kipas CPU dan daya muncul kalau motherboard melaporkannya.
+- [ ] Task Manager › Details: `SerenityDock.HwHelper.exe` berjalan saat notch dibuka.
+- [ ] Tutup notch selama satu menit: CPU helper turun ke 0%.
+- [ ] Keluar dari Serenity Dock: `SerenityDock.HwHelper.exe` ikut hilang dari Task Manager dalam beberapa detik.
+
+**Kegagalan yang aman**
+- [ ] `sensors.use_hardware_helper = false`, lalu restart aplikasi: helper tidak dijalankan, indikator Fase 4a tetap tampil.
+- [ ] `--uninstall-helper`, lalu jalankan aplikasi dan buka notch: tidak ada error di layar; log mencatat sekali "hardware helper not installed".
+- [ ] Hentikan paksa `SerenityDock.HwHelper.exe` lewat Task Manager saat notch terbuka: nilai dari helper hilang dalam beberapa detik, aplikasi tetap jalan, lalu helper dijalankan ulang otomatis.
+
 ## Checklist manual Fase 4a
 
 **sd-probe**

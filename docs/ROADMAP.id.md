@@ -17,8 +17,8 @@ Status sebuah fase diubah di dalam PR fase itu sendiri, dan PR baru di-merge set
 | 2 | Jendela dan render | Selesai |
 | 3 | Taskbar | Selesai |
 | 4a | Sensor bawaan | Selesai |
-| 4b | Helper LibreHardwareMonitor | Berikutnya |
-| 5 | Panel indikator di notch | Direncanakan |
+| 4b | Helper LibreHardwareMonitor | Selesai |
+| 5 | Panel indikator di notch | Berikutnya |
 | 6 | Pengaturan, tray, autostart, multi-monitor | Direncanakan |
 | 7 | Uji ketahanan dan rilis 1.0 | Direncanakan |
 
@@ -56,13 +56,14 @@ Stack Rust native, pembagian crate, model thread, dan desain sensor di [SENSORS.
 - Sakelar per indikator; polling hanya saat notch terbuka.
 - Alat diagnosis `sd-probe`.
 
-## 4b. Helper LibreHardwareMonitor: Berikutnya
+## 4b. Helper LibreHardwareMonitor: Selesai
 
-- Helper .NET untuk suhu dan kipas CPU, kipas motherboard, daya CPU, serta GPU AMD atau Intel.
-- Data lewat shared memory dengan seqlock, kontrol lewat named pipe, tanpa WMI.
-- Dipasang sekali sebagai scheduled task dengan izin administrator.
+- Helper .NET 8 berbasis LibreHardwareMonitorLib 0.9.6: suhu CPU, kipas CPU, GPU AMD dan Intel, daya total (dari PSU kalau termonitor, selain itu CPU ditambah GPU sebagai estimasi).
+- Aplikasi memiliki shared memory (seqlock) dan pipe kontrol; helper tersambung, memastikan pipe itu milik `serenitydock.exe` di sebelahnya, dan keluar saat aplikasi ditutup. Tanpa WMI di jalur ini.
+- `--install-helper` mendaftarkan scheduled task dengan persetujuan administrator satu kali; aplikasi menjalankannya saat dibutuhkan.
+- Butuh driver PawnIO untuk sensor CPU dan motherboard.
 
-## 5. Panel indikator di notch: Direncanakan
+## 5. Panel indikator di notch: Berikutnya
 
 Indikator dikelompokkan per CPU, GPU, memori dan jaringan, serta daya, dengan grafik riwayat kecil.
 

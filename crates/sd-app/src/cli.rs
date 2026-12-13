@@ -12,6 +12,9 @@ pub enum Command {
     Paths,
     /// Put the Windows taskbar back after a run that could not do it itself.
     RestoreTaskbar,
+    /// Register the hardware helper's scheduled task (asks for admin once).
+    InstallHelper,
+    UninstallHelper,
     Version,
     Help,
 }
@@ -26,6 +29,8 @@ Usage: serenitydock [OPTION]
   --check-config   validate config.toml and report what was fixed
   --paths          show where settings and logs are stored
   --restore-taskbar  put the Windows taskbar back if a previous run left it hidden
+  --install-helper   set up the hardware helper (CPU temperature, fans, power)
+  --uninstall-helper remove the hardware helper's scheduled task
   --version        print the version
   --help           show this text
 ";
@@ -38,6 +43,8 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, ArgErro
             "--headless" => Command::Headless,
             "--paths" => Command::Paths,
             "--restore-taskbar" => Command::RestoreTaskbar,
+            "--install-helper" => Command::InstallHelper,
+            "--uninstall-helper" => Command::UninstallHelper,
             "--version" | "-V" => Command::Version,
             "--help" | "-h" | "/?" => Command::Help,
             other => return Err(ArgError(format!("unknown option '{other}'"))),
@@ -69,6 +76,8 @@ mod tests {
         assert_eq!(p(&["--paths"]), Ok(Command::Paths));
         assert_eq!(p(&["--headless"]), Ok(Command::Headless));
         assert_eq!(p(&["--restore-taskbar"]), Ok(Command::RestoreTaskbar));
+        assert_eq!(p(&["--install-helper"]), Ok(Command::InstallHelper));
+        assert_eq!(p(&["--uninstall-helper"]), Ok(Command::UninstallHelper));
         assert_eq!(p(&["-V"]), Ok(Command::Version));
         assert_eq!(p(&["/?"]), Ok(Command::Help));
     }

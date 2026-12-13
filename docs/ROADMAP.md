@@ -17,8 +17,8 @@ A phase's status changes inside that phase's own pull request, which is merged o
 | 2 | Windows and rendering | Done |
 | 3 | Taskbar | Done |
 | 4a | Built-in sensors | Done |
-| 4b | LibreHardwareMonitor helper | Next |
-| 5 | Indicator panel in the notch | Planned |
+| 4b | LibreHardwareMonitor helper | Done |
+| 5 | Indicator panel in the notch | Next |
 | 6 | Settings, tray, autostart, multiple monitors | Planned |
 | 7 | Hardening and 1.0 release | Planned |
 
@@ -56,13 +56,14 @@ Native Rust stack, crate layout, threading model and the sensor design in [SENSO
 - Per-indicator switches; polling only while the notch is open.
 - `sd-probe` diagnostic tool.
 
-## 4b. LibreHardwareMonitor helper: Next
+## 4b. LibreHardwareMonitor helper: Done
 
-- .NET helper for CPU temperature and fans, motherboard fans, CPU power and AMD or Intel GPUs.
-- Data through shared memory with a seqlock, control through a named pipe, no WMI.
-- Installed once as a scheduled task with administrator consent.
+- .NET 8 helper on LibreHardwareMonitorLib 0.9.6: CPU temperature, CPU fan, AMD and Intel GPUs, total power (PSU if monitored, otherwise CPU plus GPU as an estimate).
+- The app owns the shared memory (seqlock) and the control pipe; the helper connects, checks that the pipe belongs to `serenitydock.exe` next to it, and exits when the app closes. No WMI on this path.
+- `--install-helper` registers a scheduled task with administrator approval once; the app starts it on demand.
+- Needs the PawnIO driver for CPU and motherboard sensors.
 
-## 5. Indicator panel in the notch: Planned
+## 5. Indicator panel in the notch: Next
 
 Indicators grouped by CPU, GPU, memory and network, and power, with small history graphs.
 

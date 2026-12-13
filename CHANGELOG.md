@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/), versions follow [SemVer
 
 ## [Unreleased]
 
+### Added (Fase 4b)
+- Helper perangkat keras .NET 8 (`helper/`) berbasis LibreHardwareMonitorLib 0.9.6: suhu CPU, kipas CPU, GPU AMD dan Intel, daya total.
+- Protokol app-helper di `sd-sensors::helper`: shared memory dengan seqlock, pipe kontrol, vektor emas yang diuji di Rust dan C#.
+- `HelperBridge` di rantai sensor; helper dijalankan lewat Task Scheduler saat dibutuhkan dan diam saat notch tertutup.
+- `serenitydock --install-helper` dan `--uninstall-helper`; `scripts/build-helper.ps1`.
+- CI membangun dan menguji helper; rilis menyertakannya di folder `hwhelper`.
+- `sd-probe` menampilkan status helper perangkat keras.
+
 ### Added (Fase 4a)
 - Crate `sd-sensors`: rantai provider, circuit breaker, thread polling dengan channel berkapasitas tetap, riwayat berukuran tetap, format nilai.
 - Provider sysinfo (beban CPU, RAM, jaringan), NVML (GPU NVIDIA), performance counter (clock CPU, beban GPU lain), zona termal ACPI, baterai.

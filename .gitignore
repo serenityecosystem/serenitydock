@@ -21,3 +21,8 @@ desktop.ini
 # Release packaging leftovers
 *.zip
 *.sha256
+
+# .NET helper build output
+helper/**/bin/
+helper/**/obj/
+*.user

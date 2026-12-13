@@ -62,14 +62,9 @@ impl Sensors {
         let thread = std::thread::Builder::new()
             .name(THREAD_NAME.into())
             .spawn(move || {
-                run(
-                    Chain::new(providers),
-                    enabled,
-                    interval,
-                    command_rx,
-                    snapshot_tx,
-                    waker,
-                )
+                let mut chain = Chain::new(providers);
+                chain.set_interval(interval);
+                run(chain, enabled, interval, command_rx, snapshot_tx, waker)
             })?;
         Ok(Sensors {
             commands,
@@ -128,6 +123,7 @@ fn run(
             }
             Ok(Command::SetInterval(d)) => {
                 interval = d.clamp(clamp_interval(0), clamp_interval(u32::MAX));
+                chain.set_interval(interval);
                 continue;
             }
             Ok(Command::Pause) => {
@@ -246,6 +242,30 @@ mod tests {
         let t = Instant::now();
         drop(sensors);
         assert!(t.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn pause_releases_sources_at_once() {
+        let releases = Arc::new(AtomicU32::new(0));
+        let provider = Mock::new(SensorSet::FULL)
+            .value(SensorId::CpuLoad, 12.0)
+            .releases(releases.clone());
+        let sensors =
+            Sensors::spawn(vec![Box::new(provider)], SensorSet::FULL, 500, Box::new(|| {})).unwrap();
+        sensors.send(Command::Resume);
+        wait_for(&sensors, Duration::from_secs(2)).expect("a snapshot");
+        assert_eq!(releases.load(Ordering::SeqCst), 0);
+
+        sensors.send(Command::Pause);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while releases.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            releases.load(Ordering::SeqCst),
+            1,
+            "released right after pausing, not after the idle timeout"
+        );
     }
 
     #[test]

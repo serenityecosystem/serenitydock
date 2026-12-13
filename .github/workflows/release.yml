@@ -32,6 +32,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-${{ matrix.target }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
 
       - name: Build
         run: cargo build --release --locked --workspace --target ${{ matrix.target }}
@@ -45,6 +48,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/serenitydock.exe", "target/${{ matrix.target }}/release/sd-probe.exe" $stage
           Copy-Item LICENSE, NOTICE, README.md, README.id.md, CHANGELOG.md $stage
+          ./scripts/build-helper.ps1 -Runtime win-${{ matrix.arch }} -Out "$stage/hwhelper"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip" -Force
           $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  $name.zip" | Out-File -Encoding ascii "dist/$name.zip.sha256"
