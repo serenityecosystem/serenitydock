@@ -1,11 +1,16 @@
 //! Serenity Dock entry point.
 //!
-//! Phase 1 wires up the foundation only: file locations, logging, the panic
-//! hook and the settings store. The shell surfaces (taskbar, notch) and their
-//! message loop arrive in phase 2; until then a normal start loads and
-//! normalizes the settings and exits.
+//! Start-up order: resolve file locations, load settings, open the log,
+//! install the panic hook, then hand over to the shell (Windows) or exit
+//! (`--headless`, non-Windows hosts).
+
+// Release builds are GUI apps: no console window on start. Command-line
+// options re-attach to the terminal they were started from.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod cli;
+#[cfg(windows)]
+mod shell;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -15,7 +20,12 @@ use sd_core::paths::{AppPaths, PORTABLE_MARKER, PathInputs};
 use sd_core::{APP_NAME, VERSION};
 
 fn main() -> ExitCode {
-    let command = match cli::parse(std::env::args().skip(1)) {
+    let command = cli::parse(std::env::args().skip(1));
+    #[cfg(windows)]
+    if !matches!(command, Ok(cli::Command::Run)) {
+        sd_win::console::attach_parent();
+    }
+    let command = match command {
         Ok(c) => c,
         Err(e) => {
             eprintln!("{}\n\n{}", e.0, cli::USAGE);
@@ -50,8 +60,26 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         cli::Command::CheckConfig => check_config(&paths),
+        cli::Command::Headless => {
+            let _ = startup(&paths);
+            tracing::info!("headless start finished");
+            ExitCode::SUCCESS
+        }
         _ => run(&paths),
     }
+}
+
+#[cfg(windows)]
+fn run(paths: &AppPaths) -> ExitCode {
+    let (store, settings) = startup(paths);
+    shell::run(store, settings)
+}
+
+#[cfg(not(windows))]
+fn run(paths: &AppPaths) -> ExitCode {
+    let _ = startup(paths);
+    eprintln!("{APP_NAME} only runs its interface on Windows. Use --headless to test start-up.");
+    ExitCode::FAILURE
 }
 
 fn path_inputs() -> PathInputs {
@@ -79,7 +107,9 @@ fn check_config(paths: &AppPaths) -> ExitCode {
     }
 }
 
-fn run(paths: &AppPaths) -> ExitCode {
+/// Load settings, open the log, install the panic hook, write back defaults
+/// or corrections. Never fails: every problem is logged and worked around.
+fn startup(paths: &AppPaths) -> (ConfigStore, Settings) {
     // The settings decide the log level, so they load first; the load report
     // is written to the log as soon as the logger is up.
     let mut store = ConfigStore::new(paths.config_file());
@@ -95,15 +125,18 @@ fn run(paths: &AppPaths) -> ExitCode {
     install_panic_hook();
 
     log_report(&store, &report);
-    persist_if_needed(&store, &settings, &report);
-
+    if report.wants_save()
+        && let Err(e) = store.save(&settings)
+    {
+        tracing::error!(error = %e, "could not save settings");
+    }
     tracing::info!(
         backdrop = ?settings.appearance.backdrop,
         native_taskbar = ?settings.taskbar.native_taskbar,
         indicators = settings.sensors.indicators.to_set().iter().count(),
-        "settings ready; shell surfaces are not implemented yet (phase 2)"
+        "settings ready"
     );
-    ExitCode::SUCCESS
+    (store, settings)
 }
 
 fn log_report(store: &ConfigStore, report: &LoadReport) {
@@ -128,14 +161,6 @@ fn log_report(store: &ConfigStore, report: &LoadReport) {
         LoadReport::Unreadable { reason } => {
             tracing::error!(%path, %reason, "settings file unreadable; defaults in use, saving disabled")
         }
-    }
-}
-
-fn persist_if_needed(store: &ConfigStore, settings: &Settings, report: &LoadReport) {
-    if report.wants_save()
-        && let Err(e) = store.save(settings)
-    {
-        tracing::error!(error = %e, "could not save settings");
     }
 }
 

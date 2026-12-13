@@ -39,7 +39,7 @@ jobs:
           # into sd-core and sd-log.
           - name: Linux core
             os: ubuntu-latest
-            packages: -p sd-core -p sd-log -p sd-app
+            packages: -p sd-core -p sd-log -p sd-win -p sd-app
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

@@ -4,6 +4,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/), versions follow [SemVer
 
 ## [Unreleased]
 
+### Added (Fase 2)
+- Bar dan notch sebagai jendela popup non-aktif dengan pohon visual Windows.UI.Composition.
+- Backdrop Mica, Acrylic, Glass (blur Gaussian yang bisa diatur) dan Solid; fallback acrylic DWM di Windows 10 dan solid saat efek transparansi dimatikan.
+- Sudut membulat anti-aliased, garis tepi 1 px, warna mengikuti tema terang/gelap.
+- Notch melebar saat hover/tap dengan animasi spring; jam dan tanggal sesuai locale pengguna.
+- Muat ulang otomatis `config.toml` saat file berubah.
+- Ukuran untuk mode sentuh (`touch.mode`).
+- Manifest aplikasi: per-monitor DPI v2, Windows 10/11, UTF-8, asInvoker.
+- Satu instance per sesi; `--headless`; dialog error saat start-up gagal.
+- Test runtime Windows untuk kebocoran handle/GDI (`cargo test -p sd-win --test surfaces -- --ignored`).
+
 ### Added
 - Cargo workspace with shared lint rules (`sd-core`, `sd-log`, `sd-app`).
 - Settings file `config.toml`: schema v1, migration runner, value clamping, atomic save, corrupt-file quarantine, read-only mode for files from newer versions.

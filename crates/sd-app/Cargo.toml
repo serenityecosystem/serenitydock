@@ -22,3 +22,9 @@ tempfile.workspace = true
 
 [lints]
 workspace = true
+
+[target.'cfg(windows)'.dependencies]
+sd-win.workspace = true
+
+[build-dependencies]
+embed-manifest = "1.5"

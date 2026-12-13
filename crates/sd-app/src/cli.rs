@@ -4,6 +4,8 @@
 pub enum Command {
     /// Normal start.
     Run,
+    /// Start-up without any window: load settings, open the log, exit.
+    Headless,
     /// Load and validate the settings file, print the result, exit.
     CheckConfig,
     /// Print the resolved config and log locations, exit.
@@ -18,6 +20,7 @@ pub struct ArgError(pub String);
 pub const USAGE: &str = "\
 Usage: serenitydock [OPTION]
 
+  --headless       run start-up checks without showing any window, then exit
   --check-config   validate config.toml and report what was fixed
   --paths          show where settings and logs are stored
   --version        print the version
@@ -29,6 +32,7 @@ pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Result<Command, ArgErro
     for arg in args {
         let next = match arg.as_str() {
             "--check-config" => Command::CheckConfig,
+            "--headless" => Command::Headless,
             "--paths" => Command::Paths,
             "--version" | "-V" => Command::Version,
             "--help" | "-h" | "/?" => Command::Help,
@@ -59,6 +63,7 @@ mod tests {
     fn known_flags() {
         assert_eq!(p(&["--check-config"]), Ok(Command::CheckConfig));
         assert_eq!(p(&["--paths"]), Ok(Command::Paths));
+        assert_eq!(p(&["--headless"]), Ok(Command::Headless));
         assert_eq!(p(&["-V"]), Ok(Command::Version));
         assert_eq!(p(&["/?"]), Ok(Command::Help));
     }
