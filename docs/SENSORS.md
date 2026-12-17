@@ -1,15 +1,15 @@
-# Modul sensor
+# 🌡️ Modul sensor
 
 Status: Prioritas 1 selesai di Fase 4a (`crates/sd-sensors`, `crates/sd-win/src/sensors.rs`). Prioritas 2 selesai di Fase 4b (`crates/sd-sensors/src/helper.rs`, `crates/sd-win/src/hwhelper.rs`, `helper/`).
 
-## Prinsip
+## 🧭 Prinsip
 
 - Setiap indikator bisa dinyalakan atau dimatikan sendiri-sendiri (`[sensors.indicators]` di `config.toml`). Sensor yang mati tidak dibaca sama sekali.
 - Nilai yang tidak tersedia adalah `None`. Tidak ada nilai tebakan yang ditampilkan sebagai angka nyata.
 - Kegagalan satu sumber tidak boleh mengganggu sumber lain, apalagi aplikasi.
 - Tidak memakai WMI.
 
-## Indikator dan urutan sumber
+## 📋 Indikator dan urutan sumber
 
 | Indikator | Prioritas 1 (native, dalam proses) | Prioritas 2 (helper LHM) | Terakhir |
 |---|---|---|---|
@@ -18,7 +18,8 @@ Status: Prioritas 1 selesai di Fase 4a (`crates/sd-sensors`, `crates/sd-win/src/
 | CPU temp | | LHM (package/Tctl) | PDH Thermal Zone (sumber "ACPI zone", ditandai estimasi) → `None` |
 | CPU fan | | LHM (motherboard Super I/O) | `None` |
 | GPU temp / load / clock / fan | NVML (NVIDIA) | LHM (AMD, Intel) | PDH GPU Engine untuk load → `None` |
-| RAM load | sysinfo | | |
+| Daya GPU | NVML `power_usage` (NVIDIA) | | `None` |
+| RAM load (%) dan RAM terpakai (GB) | sysinfo | | |
 | Net up/down | sysinfo `Networks` | | |
 | Daya total | baterai saat discharge (laptop) | LHM: CPU package + GPU board (estimasi) | `None` |
 
@@ -26,7 +27,7 @@ sysinfo hanya dipakai untuk `refresh_cpu_usage`, `refresh_memory`, dan `Networks
 
 NVML dimuat saat runtime (`nvml.dll` dari driver) dan membaca GPU pertama. Kalau driver hanya melaporkan kecepatan kipas dalam persen, RPM tetap `None`; persentase tidak dikonversi ke RPM karangan.
 
-## Model data
+## 🧩 Model data
 
 ```rust
 pub struct Reading { value: Option<f32>, source: SourceId, quality: Quality } // Measured | Estimated
@@ -40,7 +41,7 @@ pub trait Provider: Send {
 
 `SensorId` dan `SensorSet` sudah ada di `sd-core::sensor`.
 
-## Resolver dan ketahanan
+## 🛟 Resolver dan ketahanan
 
 - Per indikator: sumber pertama dalam urutan yang mengisi `Some` yang dipakai, dan namanya dicatat di `Reading::source`.
 - Provider yang tidak menutupi satu pun indikator aktif tidak dipanggil. Setelah 60 detik menganggur, resource-nya dilepas (`nvmlShutdown`, `PdhCloseQuery`).
@@ -50,7 +51,7 @@ pub trait Provider: Send {
 
 Urutan rantai di kode: NVML, sysinfo, baterai, helper LHM, performance counter, zona termal ACPI.
 
-## Thread dan channel
+## 🧵 Thread dan channel
 
 - Interval default 1000 ms, dibatasi 500 sampai 5000 ms.
 - **Ke UI:** `sync_channel(1)` + `try_send`. Kalau UI belum mengambil snapshot sebelumnya, snapshot baru dibuang; setelah terkirim, satu `PostMessageW` membangunkan thread UI.
@@ -58,7 +59,7 @@ Urutan rantai di kode: NVML, sysinfo, baterai, helper LHM, performance counter, 
 - Thread mulai dalam keadaan jeda. Di Fase 4a polling hanya berjalan selama notch terbuka; saat jeda, semua provider melepas resource-nya.
 - Riwayat untuk sparkline: ring buffer 120 sampel per indikator di sisi UI, ukurannya tetap.
 
-## Prioritas 2: helper LibreHardwareMonitor
+## 🔌 Prioritas 2: helper LibreHardwareMonitor
 
 Proses .NET 8 terpisah (`helper/`) yang memakai LibreHardwareMonitorLib 0.9.6 (MPL-2.0). Sensor CPU dan motherboard butuh driver PawnIO (`winget install PawnIO`).
 
@@ -89,7 +90,7 @@ Proses .NET 8 terpisah (`helper/`) yang memakai LibreHardwareMonitorLib 0.9.6 (M
 - GPU: AMD lebih dulu, lalu Intel, lalu NVIDIA (NVIDIA biasanya sudah terisi oleh NVML di Prioritas 1).
 - Daya total: PSU yang termonitor (misalnya Corsair dengan koneksi USB). Kalau tidak ada, daya package CPU ditambah daya setiap GPU, ditandai estimasi.
 
-## Verifikasi
+## ✅ Verifikasi
 
 - Linux (unit): urutan fallback, transisi breaker dengan jam palsu, provider tidak dipanggil saat indikatornya mati, batas interval, konversi satuan (mW→W, kHz→MHz).
 - Protokol: offset dan ukuran dikunci dengan `const assert`; vektor emas frame dan pesan kontrol; seqlock dengan penulis palsu (stabil, berpindah di tengah salinan, terus menulis); heartbeat basi; versi dan magic salah; id tak dikenal dan NaN dibuang.

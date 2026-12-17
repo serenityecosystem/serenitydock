@@ -10,7 +10,15 @@
 
 mod cli;
 #[cfg(windows)]
+mod mini_window;
+#[cfg(windows)]
+mod popup_menu;
+#[cfg(windows)]
+mod settings_window;
+#[cfg(windows)]
 mod shell;
+#[cfg(windows)]
+mod tray_area;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -209,7 +217,7 @@ fn startup(paths: &AppPaths) -> (ConfigStore, Settings) {
     }
     tracing::info!(
         backdrop = ?settings.appearance.backdrop,
-        native_taskbar = ?settings.taskbar.native_taskbar,
+        edge = ?settings.taskbar.edge,
         indicators = settings.sensors.indicators.to_set().iter().count(),
         "settings ready"
     );

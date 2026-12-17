@@ -62,8 +62,8 @@ struct Mapping {
 unsafe impl Send for Mapping {}
 
 impl Mapping {
-    fn create() -> windows::core::Result<Mapping> {
-        let name = wide(helper::SHM_NAME);
+    fn create(name: &str) -> windows::core::Result<Mapping> {
+        let name = wide(name);
         // SAFETY: pagefile-backed section of SHM_SIZE bytes with the default
         // security of our token, so the elevated helper of the same user may
         // open it. `name` outlives the call.
@@ -318,6 +318,8 @@ fn launch() -> bool {
 
 /// The hardware helper as a link in the sensor chain.
 pub struct HelperBridge {
+    shm_name: String,
+    pipe_name: String,
     mapping: Option<Mapping>,
     pipe: Option<Pipe>,
     interval_ms: u32,
@@ -346,7 +348,15 @@ impl Default for HelperBridge {
 
 impl HelperBridge {
     pub fn new() -> HelperBridge {
+        HelperBridge::with_names(helper::SHM_NAME.to_owned(), helper::pipe_name(session_id()))
+    }
+
+    /// A bridge on other object names. Tests use their own, so they never
+    /// meet a running app or helper (which keep the real names alive).
+    fn with_names(shm_name: String, pipe_name: String) -> HelperBridge {
         HelperBridge {
+            shm_name,
+            pipe_name,
             mapping: None,
             pipe: None,
             interval_ms: 1000,
@@ -361,13 +371,14 @@ impl HelperBridge {
     fn open(&mut self) -> Result<(), ProviderError> {
         if self.mapping.is_none() {
             self.mapping = Some(
-                Mapping::create().map_err(|e| ProviderError::Unavailable(format!("shared memory: {e}")))?,
+                Mapping::create(&self.shm_name)
+                    .map_err(|e| ProviderError::Unavailable(format!("shared memory: {e}")))?,
             );
         }
         if self.pipe.is_none() {
-            let name = helper::pipe_name(session_id());
+            let name = &self.pipe_name;
             self.pipe = Some(
-                Pipe::create(&name).map_err(|e| ProviderError::Unavailable(format!("pipe {name}: {e}")))?,
+                Pipe::create(name).map_err(|e| ProviderError::Unavailable(format!("pipe {name}: {e}")))?,
             );
         }
         Ok(())
@@ -478,21 +489,32 @@ impl Drop for HelperBridge {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Mutex, MutexGuard};
+    use std::sync::atomic::AtomicU32;
 
     use super::*;
 
-    /// The control pipe has one fixed name per session and only one owner at
-    /// a time, so the tests that create it take turns.
-    fn pipe_turn() -> MutexGuard<'static, ()> {
-        static TURN: Mutex<()> = Mutex::new(());
-        TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    /// Object names of this test alone: never the real ones, which a
+    /// running Serenity Dock or a helper still winding down may hold (a
+    /// helper keeps the pipe instance and the section alive while its
+    /// handles are open).
+    fn names() -> (String, String) {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let id = format!("{}.{n}", std::process::id());
+        (
+            format!(r"Local\SerenityDock.Test.{id}"),
+            format!(r"\\.\pipe\SerenityDock.Test.{id}"),
+        )
+    }
+
+    fn test_bridge() -> (HelperBridge, String) {
+        let (shm, pipe) = names();
+        (HelperBridge::with_names(shm, pipe.clone()), pipe)
     }
 
     #[test]
     fn mapping_and_pipe_open_and_close_cleanly() {
-        let _turn = pipe_turn();
-        let mut bridge = HelperBridge::new();
+        let (mut bridge, pipe) = test_bridge();
         assert!(bridge.open().is_ok());
         // Nothing has connected and the frame is empty.
         let mut out = Values::default();
@@ -500,21 +522,21 @@ mod tests {
         assert!(bridge.sample(SensorSet::EMPTY, &mut out).is_ok());
         drop(bridge);
         // The name is free again for the next owner.
-        let mut again = HelperBridge::new();
+        let (shm, _) = names();
+        let mut again = HelperBridge::with_names(shm, pipe);
         assert!(again.open().is_ok());
     }
 
     #[test]
     fn release_tells_the_helper_to_stop_at_once() {
-        let _turn = pipe_turn();
         use std::io::Read;
 
         use sd_core::sensor::SensorId;
 
-        let mut bridge = HelperBridge::new();
+        let (mut bridge, pipe) = test_bridge();
         bridge.open().unwrap();
         // Stand in for the helper: connect to the control pipe as a reader.
-        let mut client = std::fs::File::open(helper::pipe_name(session_id())).unwrap();
+        let mut client = std::fs::File::open(&pipe).unwrap();
         let mut buf = [0u8; helper::CONTROL_LEN];
         let read = |client: &mut std::fs::File, buf: &mut [u8; helper::CONTROL_LEN]| {
             client.read_exact(buf).unwrap();
@@ -552,7 +574,7 @@ mod tests {
 
     #[test]
     fn an_empty_frame_reads_as_empty() {
-        let m = Mapping::create().unwrap();
+        let m = Mapping::create(&names().0).unwrap();
         assert_eq!(helper::read(&m), Err(DecodeError::Empty));
     }
 }

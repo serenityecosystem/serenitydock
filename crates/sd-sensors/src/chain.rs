@@ -57,16 +57,6 @@ impl Chain {
         }
     }
 
-    /// Indicators at least one live provider might deliver.
-    pub fn coverage(&self) -> SensorSet {
-        self.entries
-            .iter()
-            .filter(|e| !e.dead)
-            .fold(SensorSet::EMPTY, |acc, e| {
-                SensorSet::from_bits(acc.bits() | e.provider.covers().bits())
-            })
-    }
-
     /// Take one sample of `wanted` at `now`.
     pub fn sample(&mut self, wanted: SensorSet, now: Instant) -> Snapshot {
         self.seq += 1;
@@ -241,7 +231,6 @@ mod tests {
             assert_eq!(snap.value(SensorId::GpuTemp), Some(48.0));
         }
         assert_eq!(calls.load(Ordering::SeqCst), 1);
-        assert!(!chain.coverage().is_empty());
     }
 
     #[test]

@@ -27,6 +27,10 @@ pub enum Effective {
     Acrylic,
     /// Host backdrop plus our own Gaussian blur, strength in DIPs.
     Glass { blur_radius: f32 },
+    /// Frosted glass for menus, the tray panel and the settings window: the
+    /// DWM acrylic blur of whatever is behind, with DWM's rounded corners,
+    /// like the Windows 11 menus (Windows 11).
+    Frosted,
     /// DWM accent blur behind the whole window (Windows 10).
     LegacyAcrylic,
     /// Tint only.
@@ -58,6 +62,23 @@ pub fn blur_radius(setting: f64) -> f32 {
         0.4
     };
     (t * t * 60.0 + t * 20.0) as f32
+}
+
+/// The look of popups (menus, the tray panel, the settings window): our
+/// frosted glass where the system can draw it, otherwise the closest thing.
+pub fn frosted(build: u32, transparency_enabled: bool) -> Resolved {
+    match resolve(Backdrop::Acrylic, 0.0, build, transparency_enabled) {
+        Resolved {
+            effect: Effective::Acrylic,
+            corners,
+            degraded,
+        } => Resolved {
+            effect: Effective::Frosted,
+            corners,
+            degraded,
+        },
+        other => other,
+    }
 }
 
 pub fn resolve(requested: Backdrop, blur_setting: f64, build: u32, transparency_enabled: bool) -> Resolved {
@@ -98,6 +119,13 @@ pub fn resolve(requested: Backdrop, blur_setting: f64, build: u32, transparency_
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn popups_are_frosted_where_possible() {
+        assert_eq!(frosted(26100, true).effect, Effective::Frosted);
+        assert_eq!(frosted(19045, true).effect, Effective::LegacyAcrylic);
+        assert_eq!(frosted(26100, false).effect, Effective::Solid);
+    }
 
     const WIN10_22H2: u32 = 19045;
     const WIN11_24H2: u32 = 26100;

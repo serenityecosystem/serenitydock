@@ -44,10 +44,6 @@ impl<const N: usize> History<N> {
         let start = (self.head + N - self.len) % N.max(1);
         (0..self.len).map(move |i| self.values[(start + i) % N])
     }
-
-    pub fn max(&self) -> Option<f32> {
-        self.iter().reduce(f32::max)
-    }
 }
 
 #[cfg(test)]
@@ -63,7 +59,6 @@ mod tests {
         }
         assert_eq!(h.iter().collect::<Vec<_>>(), vec![3.0, 4.0, 5.0]);
         assert_eq!(h.len(), 3);
-        assert_eq!(h.max(), Some(5.0));
     }
 
     #[test]

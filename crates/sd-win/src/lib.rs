@@ -11,9 +11,15 @@
 #[cfg(windows)]
 pub mod appbar;
 #[cfg(windows)]
+pub mod autostart;
+#[cfg(windows)]
+pub mod clickwatch;
+#[cfg(windows)]
 pub mod comp;
 #[cfg(windows)]
 pub mod console;
+#[cfg(windows)]
+pub mod dnd;
 #[cfg(windows)]
 pub mod dwm;
 #[cfg(windows)]
@@ -25,9 +31,10 @@ pub mod helper_install;
 #[cfg(windows)]
 pub mod hwhelper;
 #[cfg(windows)]
+pub mod icon;
+#[cfg(windows)]
 pub mod input;
 #[cfg(windows)]
-pub mod menu;
 #[cfg(windows)]
 pub mod monitor;
 #[cfg(windows)]
@@ -39,6 +46,8 @@ pub mod shell;
 #[cfg(windows)]
 pub mod single_instance;
 #[cfg(windows)]
+pub mod system_status;
+#[cfg(windows)]
 pub mod taskbar;
 #[cfg(windows)]
 pub mod tasks;
@@ -46,6 +55,10 @@ pub mod tasks;
 pub mod text;
 #[cfg(windows)]
 pub mod time;
+#[cfg(windows)]
+pub mod tray;
+#[cfg(windows)]
+pub mod trayhost;
 #[cfg(windows)]
 pub mod window;
 

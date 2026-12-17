@@ -1,6 +1,6 @@
-//! Colours and touch-aware sizes derived from the settings.
+//! Colours and sizes derived from the settings.
 
-use crate::config::{Appearance, Settings, Theme, TouchMode};
+use crate::config::{Appearance, Theme};
 use crate::geometry::BarLayout;
 use crate::notch::PanelSizes;
 
@@ -94,10 +94,54 @@ pub fn is_dark(theme: Theme, system_dark: bool) -> bool {
     }
 }
 
-/// Sizes that change between mouse and touch use, in logical pixels.
+/// Windows' own taskbar size choice, which the dock follows.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct TaskbarSize {
+    /// "Show smaller taskbar buttons".
+    pub small_buttons: SmallButtons,
+    /// Bar height in logical pixels from the older Small/Medium/Large
+    /// setting, when Windows has one.
+    pub height: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SmallButtons {
+    Always,
+    Never,
+    /// Windows 11's default: small only when the apps no longer fit.
+    #[default]
+    WhenFull,
+}
+
+impl TaskbarSize {
+    /// From the values under `Explorer\Advanced`: `IconSizePreference`
+    /// (0 always, 1 never, 2 when full; current Windows 11) and `TaskbarSi`
+    /// (0 small 32 px, 1 medium 48 px, 2 large 72 px; older builds).
+    pub fn from_registry(icon_size_preference: Option<u32>, taskbar_si: Option<u32>) -> TaskbarSize {
+        let small_buttons = match (icon_size_preference, taskbar_si) {
+            (Some(0), _) => SmallButtons::Always,
+            (Some(1), _) => SmallButtons::Never,
+            (Some(_), _) => SmallButtons::WhenFull,
+            // No newer choice: the old Small size means small buttons.
+            (None, Some(0)) => SmallButtons::Always,
+            (None, _) => SmallButtons::WhenFull,
+        };
+        let height = match taskbar_si {
+            Some(0) => Some(32.0),
+            Some(1) => Some(48.0),
+            Some(2) => Some(72.0),
+            _ => None,
+        };
+        TaskbarSize {
+            small_buttons,
+            height,
+        }
+    }
+}
+
+/// Sizes in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Metrics {
-    pub touch: bool,
     pub bar: BarLayout,
     pub icon: f64,
     /// Smallest edge of anything clickable.
@@ -105,52 +149,37 @@ pub struct Metrics {
     pub icon_gap: f64,
     pub notch_collapsed: (f64, f64),
     pub notch_expanded: (f64, f64),
+    /// The open notch without indicators: clock and date only.
+    pub notch_clock: (f64, f64),
     /// The indicator panel, the notch's largest stage.
     pub notch_panel: (f64, f64),
-    pub notch_top_margin: f64,
 }
 
-/// Touch scaling. Microsoft's guidance puts comfortable touch targets at about
-/// 40–48 epx; 44 is the floor we use.
-const TOUCH_SCALE: f64 = 1.25;
-const TOUCH_MIN_TARGET: f64 = 44.0;
-
 impl Metrics {
-    pub fn new(settings: &Settings, touch_detected: bool) -> Metrics {
-        let touch = match settings.touch.mode {
-            TouchMode::Always => true,
-            TouchMode::Never => false,
-            TouchMode::Auto => touch_detected,
-        };
-        let base_height = f64::from(settings.taskbar.height);
-        if touch {
-            let height = (base_height * TOUCH_SCALE).max(TOUCH_MIN_TARGET + 12.0);
-            Metrics {
-                touch,
-                bar: BarLayout { height, margin: 8.0 },
-                icon: 32.0,
-                hit_target: TOUCH_MIN_TARGET.max(height - 12.0),
-                icon_gap: 12.0,
-                notch_collapsed: (220.0, 44.0),
-                notch_expanded: (520.0, 228.0),
-                notch_panel: PanelSizes::TOUCH.size(),
-                notch_top_margin: 6.0,
-            }
+    /// Sizes for a bar `height` logical pixels tall, with Windows' small
+    /// taskbar buttons when `small`.
+    pub fn new(height: f64, small: bool) -> Metrics {
+        let (icon, hit_target, icon_gap) = if small {
+            // Like Windows' small buttons: 16 px icons in 32 px buttons on
+            // a 48 px bar; the bar itself keeps its height.
+            let icon = (height / 3.0).round().clamp(16.0, 32.0);
+            (icon, (icon + 16.0).min(height - 4.0).max(20.0), 4.0)
         } else {
-            Metrics {
-                touch,
-                bar: BarLayout {
-                    height: base_height,
-                    margin: 8.0,
-                },
-                icon: (base_height * 0.5).round().clamp(16.0, 40.0),
-                hit_target: (base_height - 8.0).max(24.0),
-                icon_gap: 6.0,
-                notch_collapsed: (180.0, 34.0),
-                notch_expanded: (460.0, 192.0),
-                notch_panel: PanelSizes::MOUSE.size(),
-                notch_top_margin: 6.0,
-            }
+            (
+                (height * 0.5).round().clamp(16.0, 40.0),
+                (height - 8.0).max(24.0),
+                6.0,
+            )
+        };
+        Metrics {
+            bar: BarLayout { height, margin: 8.0 },
+            icon,
+            hit_target,
+            icon_gap,
+            notch_collapsed: (180.0, 34.0),
+            notch_expanded: (520.0, 192.0),
+            notch_clock: (300.0, 104.0),
+            notch_panel: PanelSizes::DEFAULT.size(),
         }
     }
 }
@@ -158,6 +187,7 @@ impl Metrics {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Settings;
 
     #[test]
     fn abgr_packing() {
@@ -183,6 +213,35 @@ mod tests {
     }
 
     #[test]
+    fn small_buttons_shrink_icons_not_the_bar() {
+        let normal = Metrics::new(48.0, false);
+        let small = Metrics::new(48.0, true);
+        assert_eq!((normal.icon, normal.hit_target), (24.0, 40.0));
+        assert_eq!((small.icon, small.hit_target), (16.0, 32.0));
+        assert_eq!(small.bar.height, normal.bar.height);
+        // Old Small taskbar: 32 px bar, still usable.
+        let tiny = Metrics::new(32.0, true);
+        assert!(tiny.icon >= 16.0 && tiny.hit_target <= 32.0 && tiny.hit_target >= 20.0);
+    }
+
+    #[test]
+    fn windows_taskbar_size_is_read_like_windows() {
+        let s = TaskbarSize::from_registry;
+        assert_eq!(s(Some(0), None).small_buttons, SmallButtons::Always);
+        assert_eq!(s(Some(1), Some(0)).small_buttons, SmallButtons::Never);
+        assert_eq!(s(Some(2), None).small_buttons, SmallButtons::WhenFull);
+        assert_eq!(
+            s(None, Some(0)),
+            TaskbarSize {
+                small_buttons: SmallButtons::Always,
+                height: Some(32.0)
+            }
+        );
+        assert_eq!(s(None, Some(2)).height, Some(72.0));
+        assert_eq!(s(None, None), TaskbarSize::default());
+    }
+
+    #[test]
     fn theme_resolution() {
         assert!(is_dark(Theme::System, true));
         assert!(!is_dark(Theme::System, false));
@@ -191,31 +250,15 @@ mod tests {
     }
 
     #[test]
-    fn touch_mode_grows_targets() {
-        let mut s = Settings::default();
-        let mouse = Metrics::new(&s, true);
-        assert!(mouse.touch, "auto + detected");
-        s.touch.mode = TouchMode::Never;
-        let mouse = Metrics::new(&s, true);
-        s.touch.mode = TouchMode::Always;
-        let touch = Metrics::new(&s, false);
-        assert!(!mouse.touch && touch.touch);
-        assert!(touch.bar.height > mouse.bar.height);
-        assert!(touch.hit_target >= TOUCH_MIN_TARGET);
-        assert!(touch.icon > mouse.icon);
-        assert!(touch.icon_gap > mouse.icon_gap);
-        assert!(touch.notch_collapsed.1 >= TOUCH_MIN_TARGET);
-        for m in [touch, Metrics::new(&Settings::default(), false)] {
-            assert!(m.notch_panel.0 > m.notch_expanded.0 && m.notch_panel.1 > m.notch_expanded.1);
-        }
+    fn the_panel_is_the_largest_stage() {
+        let m = Metrics::new(f64::from(Settings::default().taskbar.height), false);
+        assert!(m.notch_panel.0 > m.notch_expanded.0 && m.notch_panel.1 > m.notch_expanded.1);
+        assert!(m.notch_expanded.1 > m.notch_collapsed.1);
     }
 
     #[test]
     fn small_bar_still_has_usable_targets() {
-        let mut s = Settings::default();
-        s.taskbar.height = 32;
-        s.touch.mode = TouchMode::Never;
-        let m = Metrics::new(&s, false);
+        let m = Metrics::new(32.0, false);
         assert!(m.hit_target >= 24.0);
         assert!(m.icon >= 16.0);
     }

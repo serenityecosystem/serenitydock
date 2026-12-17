@@ -33,16 +33,20 @@ impl Stage {
 
     /// A click or tap that did not land on a panel control.
     /// Each tap opens one step further; the panel's header steps back.
-    pub const fn on_tap(self) -> Stage {
+    /// Without indicators there is no panel: a tap opens the clock view, and
+    /// closes it again when hovering does not.
+    pub const fn on_tap(self, indicators: bool, expand_on_hover: bool) -> Stage {
         match self {
             Stage::Pill => Stage::Compact,
-            Stage::Compact | Stage::Panel => Stage::Panel,
+            Stage::Compact | Stage::Panel if indicators => Stage::Panel,
+            Stage::Compact | Stage::Panel if expand_on_hover => Stage::Compact,
+            Stage::Compact | Stage::Panel => Stage::Pill,
         }
     }
 
     /// The panel's header was tapped: step back. With hover the pointer is
     /// still over the notch, so the compact view stays; without hover the
-    /// notch closes, so a touch user always has a way out.
+    /// notch closes, so a tap always has a way out.
     pub const fn on_header(self, expand_on_hover: bool) -> Stage {
         if expand_on_hover {
             Stage::Compact
@@ -86,18 +90,23 @@ pub const GROUPS: [Group; 4] = [
     },
     Group {
         title: "Memori\ndan jaringan",
-        ids: &[SensorId::RamLoad, SensorId::NetDown, SensorId::NetUp],
+        ids: &[
+            SensorId::RamUsed,
+            SensorId::RamLoad,
+            SensorId::NetDown,
+            SensorId::NetUp,
+        ],
     },
     Group {
         title: "Daya",
-        ids: &[SensorId::PowerTotal],
+        ids: &[SensorId::PowerTotal, SensorId::GpuPower],
     },
 ];
 
 /// Tiles per row, the widest group.
 pub const COLUMNS: usize = 4;
 
-/// Logical sizes of the panel's parts. Touch makes everything larger.
+/// Logical sizes of the panel's parts.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PanelSizes {
     pub padding: f64,
@@ -109,7 +118,7 @@ pub struct PanelSizes {
 }
 
 impl PanelSizes {
-    pub const MOUSE: PanelSizes = PanelSizes {
+    pub const DEFAULT: PanelSizes = PanelSizes {
         padding: 14.0,
         header: 46.0,
         title_column: 88.0,
@@ -117,23 +126,6 @@ impl PanelSizes {
         tile_h: 62.0,
         gap: 8.0,
     };
-
-    pub const TOUCH: PanelSizes = PanelSizes {
-        padding: 16.0,
-        header: 54.0,
-        title_column: 100.0,
-        tile_w: 136.0,
-        tile_h: 74.0,
-        gap: 10.0,
-    };
-
-    pub const fn for_touch(touch: bool) -> PanelSizes {
-        if touch {
-            PanelSizes::TOUCH
-        } else {
-            PanelSizes::MOUSE
-        }
-    }
 
     /// Logical size of the whole panel.
     pub fn size(&self) -> (f64, f64) {
@@ -295,9 +287,14 @@ mod tests {
             Stage::Panel,
             "hover never shrinks the panel"
         );
-        assert_eq!(Stage::Pill.on_tap(), Stage::Compact);
-        assert_eq!(Stage::Compact.on_tap(), Stage::Panel);
-        assert_eq!(Stage::Panel.on_tap(), Stage::Panel);
+        assert_eq!(Stage::Pill.on_tap(true, true), Stage::Compact);
+        assert_eq!(Stage::Compact.on_tap(true, true), Stage::Panel);
+        assert_eq!(Stage::Panel.on_tap(true, false), Stage::Panel);
+        // Without indicators there is no panel to reach.
+        assert_eq!(Stage::Pill.on_tap(false, true), Stage::Compact);
+        assert_eq!(Stage::Compact.on_tap(false, true), Stage::Compact);
+        // Without hover a second tap closes the clock view.
+        assert_eq!(Stage::Compact.on_tap(false, false), Stage::Pill);
         assert_eq!(Stage::Panel.on_leave(), Stage::Pill);
         assert_eq!(Stage::Panel.on_header(true), Stage::Compact);
         assert_eq!(Stage::Panel.on_header(false), Stage::Pill);
@@ -307,7 +304,7 @@ mod tests {
 
     #[test]
     fn every_indicator_has_exactly_one_tile() {
-        let layout = PanelLayout::new(PanelSizes::MOUSE, 1.0);
+        let layout = PanelLayout::new(PanelSizes::DEFAULT, 1.0);
         let mut seen: Vec<SensorId> = layout.tiles().map(|t| t.id).collect();
         assert_eq!(seen.len(), SensorId::COUNT);
         seen.sort_by_key(|id| id.index());
@@ -318,9 +315,9 @@ mod tests {
     #[test]
     fn tiles_fit_inside_the_panel_and_do_not_overlap() {
         for (sizes, scale) in [
-            (PanelSizes::MOUSE, 1.0),
-            (PanelSizes::MOUSE, 1.5),
-            (PanelSizes::TOUCH, 1.25),
+            (PanelSizes::DEFAULT, 1.0),
+            (PanelSizes::DEFAULT, 1.5),
+            (PanelSizes::DEFAULT, 1.25),
         ] {
             let layout = PanelLayout::new(sizes, scale);
             let (w, h) = sizes.size();
@@ -356,16 +353,8 @@ mod tests {
     }
 
     #[test]
-    fn touch_tiles_are_large_enough_for_a_finger() {
-        let layout = PanelLayout::new(PanelSizes::TOUCH, 1.0);
-        for t in layout.tiles() {
-            assert!(t.rect.w >= 44 && t.rect.h >= 44);
-        }
-    }
-
-    #[test]
     fn hits_find_tiles_and_header() {
-        let layout = PanelLayout::new(PanelSizes::MOUSE, 1.0);
+        let layout = PanelLayout::new(PanelSizes::DEFAULT, 1.0);
         let h = layout.header;
         assert_eq!(layout.hit(h.x + 5, h.y + 5), Some(PanelHit::Header));
         for t in layout.tiles() {
@@ -376,7 +365,7 @@ mod tests {
         assert_eq!(layout.hit(1, 1), None);
         // The empty cells next to "Daya" are nothing too.
         let power_row = &layout.rows[3];
-        let last = power_row.tiles[0].rect;
+        let last = power_row.tiles[power_row.tiles.len() - 1].rect;
         assert_eq!(layout.hit(last.right() + 20, last.y + 5), None);
     }
 

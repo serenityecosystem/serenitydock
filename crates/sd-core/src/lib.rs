@@ -8,14 +8,16 @@
 
 pub mod backdrop;
 pub mod config;
-pub mod debounce;
 pub mod geometry;
+pub mod mini;
 pub mod notch;
 pub mod paths;
 pub mod sensor;
+pub mod settings_ui;
 pub mod spring;
 pub mod style;
 pub mod taskbar;
+pub mod tray;
 
 /// Product name as shown to users.
 pub const APP_NAME: &str = "Serenity Dock";

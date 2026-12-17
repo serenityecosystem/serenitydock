@@ -81,6 +81,23 @@ pub fn stroke_rounded(dc: &ID2D1DeviceContext, r: Rect, radius: f32, width: f32,
     }
 }
 
+/// An open line through `points`, `width` pixels wide with round ends.
+pub fn polyline(dc: &ID2D1DeviceContext, points: &[(f32, f32)], width: f32, c: Rgba) {
+    let v = |(x, y): (f32, f32)| Vector2 { X: x, Y: y };
+    for pair in points.windows(2) {
+        // SAFETY: inside BeginDraw/EndDraw; the brush lives for this call.
+        unsafe {
+            if let Ok(brush) = dc.CreateSolidColorBrush(&color(c), None) {
+                dc.DrawLine(v(pair[0]), v(pair[1]), &brush, width, None);
+            }
+        }
+    }
+    // Round the joints and ends so a thin chevron does not look cut off.
+    for p in points {
+        fill_circle(dc, p.0, p.1, width / 2.0, c);
+    }
+}
+
 /// A line graph through `points`, with the area under it down to `base_y`
 /// filled in `fill`. Nothing is drawn for fewer than two points.
 pub fn graph(

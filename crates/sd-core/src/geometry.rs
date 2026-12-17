@@ -88,16 +88,18 @@ impl MonitorGeometry {
     }
 }
 
-/// Sizes in logical pixels, already adjusted for touch (see `metrics`).
+/// Sizes in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BarLayout {
     pub height: f64,
-    /// Gap between the bar and the screen edges.
+    /// Gap between the bar and the left and right screen edges. The edge it
+    /// docks to has no gap, so the pointer pushed against the screen edge
+    /// lands on the bar.
     pub margin: f64,
 }
 
-/// The bar floats `margin` above (or below) the edge it docks to and spans the
-/// width minus the side margins.
+/// The bar sits flush on the edge it docks to and spans the width minus the
+/// side margins.
 ///
 /// `area` is the rectangle the bar may use: the work area while the Windows
 /// taskbar stays visible (so the two never overlap), the full monitor when the
@@ -108,19 +110,18 @@ pub fn bar_rect(area: Rect, edge: Edge, layout: BarLayout, scale: f64) -> Rect {
     let m = px(layout.margin, scale).max(0);
     let w = (area.w - 2 * m).max(1);
     let y = match edge {
-        Edge::Bottom => area.bottom() - m - h,
-        Edge::Top => area.y + m,
+        Edge::Bottom => area.bottom() - h,
+        Edge::Top => area.y,
     };
     Rect::new(area.x + m, y, w, h)
 }
 
-/// The notch is centred horizontally on the monitor and hangs `top_margin`
-/// below its top edge. Its size is clamped to the monitor.
-pub fn notch_rect(monitor: Rect, logical_w: f64, logical_h: f64, top_margin: f64, scale: f64) -> Rect {
-    let w = px(logical_w, scale).clamp(1, monitor.w.max(1));
-    let h = px(logical_h, scale).clamp(1, monitor.h.max(1));
-    let y = monitor.y + px(top_margin, scale).max(0);
-    Rect::new(monitor.x + (monitor.w - w) / 2, y, w, h)
+/// The notch is centred horizontally and hangs from the top of `area`, flush
+/// with it. Its size is clamped to the area.
+pub fn notch_rect(area: Rect, logical_w: f64, logical_h: f64, scale: f64) -> Rect {
+    let w = px(logical_w, scale).clamp(1, area.w.max(1));
+    let h = px(logical_h, scale).clamp(1, area.h.max(1));
+    Rect::new(area.x + (area.w - w) / 2, area.y, w, h)
 }
 
 /// Radius in physical pixels, limited to half the shorter side so a large
@@ -146,7 +147,7 @@ mod tests {
     }
 
     #[test]
-    fn bottom_bar_floats_above_the_area() {
+    fn bottom_bar_sits_on_the_edge() {
         let work = Rect::new(0, 0, 1920, 1032); // 48 px Windows taskbar below
         let r = bar_rect(
             work,
@@ -157,7 +158,7 @@ mod tests {
             },
             1.0,
         );
-        assert_eq!(r, Rect::new(8, 1032 - 8 - 48, 1904, 48));
+        assert_eq!(r, Rect::new(8, 1032 - 48, 1904, 48));
     }
 
     #[test]
@@ -171,7 +172,7 @@ mod tests {
             },
             1.5,
         );
-        assert_eq!(r, Rect::new(12, 12, 1896, 72));
+        assert_eq!(r, Rect::new(12, 0, 1896, 72));
     }
 
     #[test]
@@ -191,10 +192,10 @@ mod tests {
 
     #[test]
     fn notch_is_centred_and_clamped() {
-        let r = notch_rect(FHD, 200.0, 36.0, 6.0, 1.0);
-        assert_eq!(r, Rect::new(860, 6, 200, 36));
+        let r = notch_rect(FHD, 200.0, 36.0, 1.0);
+        assert_eq!(r, Rect::new(860, 0, 200, 36));
         let tiny = Rect::new(0, 0, 100, 50);
-        let r = notch_rect(tiny, 400.0, 200.0, 0.0, 1.0);
+        let r = notch_rect(tiny, 400.0, 200.0, 1.0);
         assert_eq!((r.w, r.h), (100, 50));
     }
 

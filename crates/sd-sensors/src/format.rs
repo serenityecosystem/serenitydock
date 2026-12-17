@@ -17,6 +17,8 @@ pub fn label(id: SensorId) -> &'static str {
         SensorId::NetUp => "Upload",
         SensorId::NetDown => "Download",
         SensorId::PowerTotal => "Power",
+        SensorId::RamUsed => "RAM used",
+        SensorId::GpuPower => "GPU power",
     }
 }
 
@@ -28,10 +30,12 @@ pub fn tile_label(id: SensorId) -> &'static str {
         SensorId::CpuTemp | SensorId::GpuTemp => "Suhu",
         SensorId::CpuClock | SensorId::GpuClock => "Clock",
         SensorId::CpuFan | SensorId::GpuFan => "Kipas",
-        SensorId::RamLoad => "RAM terpakai",
+        SensorId::RamLoad => "Beban RAM",
+        SensorId::RamUsed => "RAM terpakai",
         SensorId::NetDown => "Unduh",
         SensorId::NetUp => "Unggah",
         SensorId::PowerTotal => "Total",
+        SensorId::GpuPower => "GPU",
     }
 }
 
@@ -44,6 +48,7 @@ pub fn graph_range(id: SensorId) -> (f32, f32) {
         Unit::Megahertz => (0.0, 5000.0),
         Unit::Rpm => (0.0, 3000.0),
         Unit::BytesPerSecond => (0.0, 1024.0 * 1024.0),
+        Unit::Bytes => (0.0, 16.0 * 1024.0 * 1024.0 * 1024.0),
         Unit::Watt => (0.0, 300.0),
     }
 }
@@ -61,6 +66,22 @@ pub fn value(id: SensorId, v: Option<f32>) -> String {
         Unit::Rpm => format!("{v:.0} RPM"),
         Unit::Watt => format!("{v:.0} W"),
         Unit::BytesPerSecond => rate(v),
+        Unit::Bytes => size(v),
+    }
+}
+
+/// Memory size: "512 MB", "2 GB", "5.5 GB". Whole gigabytes drop the ".0".
+fn size(bytes: f32) -> String {
+    const MB: f32 = 1024.0 * 1024.0;
+    const GB: f32 = MB * 1024.0;
+    if bytes < GB {
+        return format!("{:.0} MB", bytes / MB);
+    }
+    let gb = (bytes / GB * 10.0).round() / 10.0;
+    if gb.fract() == 0.0 {
+        format!("{gb:.0} GB")
+    } else {
+        format!("{gb:.1} GB")
     }
 }
 
@@ -85,12 +106,13 @@ pub fn notch_rows(snap: &crate::Snapshot, enabled: sd_core::sensor::SensorSet) -
     use SensorId::*;
     let groups: [(&str, &[SensorId]); 3] = [
         ("CPU", &[CpuLoad, CpuTemp, CpuClock, CpuFan]),
-        ("GPU", &[GpuLoad, GpuTemp, GpuClock, GpuFan]),
-        ("", &[RamLoad, NetDown, NetUp, PowerTotal]),
+        ("GPU", &[GpuLoad, GpuTemp, GpuClock, GpuFan, GpuPower]),
+        ("", &[RamUsed, RamLoad, NetDown, NetUp, PowerTotal]),
     ];
     groups
         .iter()
         .filter_map(|(name, ids)| {
+            let shown = |id: SensorId| enabled.contains(id) && snap.value(id).is_some();
             let parts: Vec<String> = ids
                 .iter()
                 .filter(|id| enabled.contains(**id))
@@ -98,6 +120,12 @@ pub fn notch_rows(snap: &crate::Snapshot, enabled: sd_core::sensor::SensorSet) -
                     let v = snap.value(*id)?;
                     let text = value(*id, Some(v));
                     Some(match id {
+                        // Size and share of RAM read as one item: "RAM 5.5 GB (62%)".
+                        RamUsed if shown(RamLoad) => {
+                            format!("RAM {text} ({})", value(RamLoad, snap.value(RamLoad)))
+                        }
+                        RamUsed => format!("RAM {text}"),
+                        RamLoad if shown(RamUsed) => return None,
                         RamLoad => format!("RAM {text}"),
                         NetDown => format!("\u{2193} {text}"),
                         NetUp => format!("\u{2191} {text}"),
@@ -145,6 +173,20 @@ mod tests {
     }
 
     #[test]
+    fn ram_size_and_share_read_as_one_item() {
+        let gb = 1024.0 * 1024.0 * 1024.0;
+        let s = snap(&[(SensorId::RamLoad, 62.0), (SensorId::RamUsed, 5.5 * gb)]);
+        assert_eq!(
+            notch_rows(&s, SensorSet::FULL),
+            vec!["RAM 5.5 GB (62%)".to_string()]
+        );
+        let only_share = SensorSet::FULL.without(SensorId::RamUsed);
+        assert_eq!(notch_rows(&s, only_share), vec!["RAM 62%".to_string()]);
+        let only_size = SensorSet::FULL.without(SensorId::RamLoad);
+        assert_eq!(notch_rows(&s, only_size), vec!["RAM 5.5 GB".to_string()]);
+    }
+
+    #[test]
     fn notch_rows_group_by_category_and_skip_empty_groups() {
         let s = snap(&[
             (SensorId::CpuLoad, 20.0),
@@ -174,14 +216,16 @@ mod tests {
             (SensorId::GpuTemp, 100.0),
             (SensorId::GpuClock, 2850.0),
             (SensorId::GpuFan, 3160.0),
+            (SensorId::GpuPower, 450.0),
             (SensorId::RamLoad, 100.0),
+            (SensorId::RamUsed, 127.9 * 1024.0 * 1024.0 * 1024.0),
             (SensorId::NetDown, 999.0 * 1024.0 * 1024.0),
             (SensorId::NetUp, 999.0 * 1024.0 * 1024.0),
             (SensorId::PowerTotal, 450.0),
         ]);
         for row in notch_rows(&s, SensorSet::FULL) {
             assert!(
-                row.chars().count() <= 56,
+                row.chars().count() <= 64,
                 "{row} is {} chars",
                 row.chars().count()
             );
@@ -197,6 +241,12 @@ mod tests {
         assert_eq!(value(SensorId::GpuFan, Some(1450.2)), "1450 RPM");
         assert_eq!(value(SensorId::PowerTotal, Some(87.6)), "88 W");
         assert_eq!(value(SensorId::NetDown, Some(512.0)), "512 B/s");
+        let gb = 1024.0 * 1024.0 * 1024.0;
+        assert_eq!(value(SensorId::RamUsed, Some(2.0 * gb)), "2 GB");
+        assert_eq!(value(SensorId::RamUsed, Some(5.5 * gb)), "5.5 GB");
+        assert_eq!(value(SensorId::RamUsed, Some(5.02 * gb)), "5 GB");
+        assert_eq!(value(SensorId::RamUsed, Some(700.0 * 1024.0 * 1024.0)), "700 MB");
+        assert_eq!(value(SensorId::GpuPower, Some(212.4)), "212 W");
         assert_eq!(value(SensorId::NetDown, Some(2048.0)), "2 KB/s");
         assert_eq!(value(SensorId::NetUp, Some(3.5 * 1024.0 * 1024.0)), "3.5 MB/s");
         assert_eq!(value(SensorId::NetUp, None), "–");

@@ -24,8 +24,7 @@ use windows::UI::Color;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::{
     CompositionBrush, CompositionColorBrush, CompositionDrawingSurface, CompositionGraphicsDevice,
-    CompositionRoundedRectangleGeometry, CompositionSpriteShape, Compositor, ContainerVisual, ShapeVisual,
-    SpriteVisual,
+    CompositionRoundedRectangleGeometry, CompositionSpriteShape, Compositor, ContainerVisual, SpriteVisual,
 };
 use windows::Win32::Foundation::{HMODULE, HWND, POINT, SIZE};
 use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
@@ -48,8 +47,17 @@ use windows_numerics::{Matrix3x2, Vector2};
 
 use crate::{dwm, effect};
 
+/// Backdrops DWM draws itself with its acrylic accent: the Windows 10 path,
+/// and our frosted popups on Windows 11. DWM renders that blur for every
+/// window, also ones that never become active (menus, the tray panel),
+/// where composition's host backdrop stays black.
+fn dwm_blurs(effect: Effective) -> bool {
+    matches!(effect, Effective::LegacyAcrylic | Effective::Frosted)
+}
+
 /// Per-thread composition state.
 #[derive(Debug)]
+
 pub struct Composition {
     // Must outlive every composition object created on this thread.
     _queue: DispatcherQueueController,
@@ -141,14 +149,13 @@ pub struct Surface {
     root: ContainerVisual,
     backdrop: SpriteVisual,
     tint_brush: CompositionColorBrush,
-    content: SpriteVisual,
     drawing: CompositionDrawingSurface,
     clip: CompositionRoundedRectangleGeometry,
     outline: CompositionRoundedRectangleGeometry,
     outline_shape: CompositionSpriteShape,
-    outline_visual: ShapeVisual,
     size: (i32, i32),
     radius: f32,
+    flush: Flush,
     applied: Option<Resolved>,
 }
 
@@ -201,7 +208,7 @@ impl Surface {
         children.InsertAtTop(&content)?;
         children.InsertAtTop(&outline_visual)?;
 
-        dwm::disable_system_corners(hwnd);
+        dwm::set_system_corners(hwnd, false);
 
         Ok(Surface {
             hwnd,
@@ -210,14 +217,13 @@ impl Surface {
             root,
             backdrop,
             tint_brush,
-            content,
             drawing,
             clip,
             outline,
             outline_shape,
-            outline_visual,
             size: (0, 0),
             radius: 0.0,
+            flush: Flush::None,
             applied: None,
         })
     }
@@ -226,19 +232,29 @@ impl Surface {
         self.size
     }
 
-    /// Resize the tree to the window's new size (physical pixels).
-    pub fn set_size(&mut self, w: i32, h: i32, radius: f32) -> windows::core::Result<()> {
+    /// Resize the tree to the window's new size (physical pixels). `flush`
+    /// names the side that touches the screen edge: its corners stay square
+    /// and it gets no outline, by extending the rounded shape past the
+    /// window on that side.
+    pub fn set_size(&mut self, w: i32, h: i32, radius: f32, flush: Flush) -> windows::core::Result<()> {
         let (w, h) = (w.max(1), h.max(1));
-        if (w, h) == self.size && radius == self.radius {
+        if (w, h) == self.size && radius == self.radius && flush == self.flush {
             return Ok(());
         }
         let (fw, fh) = (w as f32, h as f32);
+        let extra = radius + 2.0;
+        let (top, height) = match flush {
+            Flush::None => (0.0, fh),
+            Flush::Top => (-extra, fh + extra),
+            Flush::Bottom => (0.0, fh + extra),
+        };
         self.root.SetSize(v2(fw, fh))?;
-        self.clip.SetSize(v2(fw, fh))?;
+        self.clip.SetOffset(v2(0.0, top))?;
+        self.clip.SetSize(v2(fw, height))?;
         self.clip.SetCornerRadius(v2(radius, radius))?;
         // The hairline sits half a pixel inside so it is not clipped.
-        self.outline.SetOffset(v2(0.5, 0.5))?;
-        self.outline.SetSize(v2(fw - 1.0, fh - 1.0))?;
+        self.outline.SetOffset(v2(0.5, top + 0.5))?;
+        self.outline.SetSize(v2(fw - 1.0, height - 1.0))?;
         self.outline
             .SetCornerRadius(v2((radius - 0.5).max(0.0), (radius - 0.5).max(0.0)))?;
 
@@ -249,6 +265,7 @@ impl Surface {
         }
         self.size = (w, h);
         self.radius = radius;
+        self.flush = flush;
         if let Some(r) = self.applied
             && r.corners == Corners::Region
         {
@@ -259,7 +276,7 @@ impl Surface {
 
     fn apply_region(&self) {
         let window = WindowRef(self.hwnd);
-        window.set_round_region(self.size.0, self.size.1, self.radius.round() as i32);
+        window.set_round_region(self.size.0, self.size.1, self.radius.round() as i32, self.flush);
     }
 
     /// Apply the backdrop and colours. Cheap to call repeatedly: the brush is
@@ -268,11 +285,11 @@ impl Surface {
         if self.applied != Some(resolved) {
             self.rebuild_backdrop(resolved, tint)?;
             self.applied = Some(resolved);
-        } else if resolved.effect == Effective::LegacyAcrylic {
+        } else if dwm_blurs(resolved.effect) {
             dwm::set_legacy_acrylic(self.hwnd, Some(tint.to_abgr()));
         }
-        // On the Windows 10 path DWM draws the tint as part of its blur.
-        let composition_tint = if resolved.effect == Effective::LegacyAcrylic {
+        // When DWM blurs, it draws the tint as part of its blur.
+        let composition_tint = if dwm_blurs(resolved.effect) {
             tint.with_alpha(0.0)
         } else {
             tint
@@ -303,22 +320,25 @@ impl Surface {
             },
             Effective::Acrylic => Some(c.CreateHostBackdropBrush()?.cast()?),
             Effective::Glass { blur_radius } => {
-                let effect = effect::GaussianBlur::create(blur_radius)?;
+                let effect = effect::gaussian_blur(blur_radius)?;
                 let factory = c.CreateEffectFactory(&effect)?;
                 let brush = factory.CreateBrush()?;
                 brush
                     .SetSourceParameter(&HSTRING::from(effect::SOURCE_NAME), &c.CreateHostBackdropBrush()?)?;
                 Some(brush.cast()?)
             }
-            Effective::LegacyAcrylic | Effective::Solid => None,
+            // DWM draws these blurs itself, behind our visuals.
+            Effective::LegacyAcrylic | Effective::Frosted | Effective::Solid => None,
         };
         match &brush {
             Some(b) => self.backdrop.SetBrush(b)?,
             None => self.backdrop.SetBrush(None::<&CompositionBrush>)?,
         }
 
-        let legacy = resolved.effect == Effective::LegacyAcrylic;
-        dwm::set_legacy_acrylic(self.hwnd, legacy.then(|| tint.to_abgr()));
+        let dwm_blur = dwm_blurs(resolved.effect);
+        dwm::set_legacy_acrylic(self.hwnd, dwm_blur.then(|| tint.to_abgr()));
+        // Frosted popups: DWM rounds the window, and its blur with it.
+        dwm::set_system_corners(self.hwnd, resolved.effect == Effective::Frosted);
         if resolved.corners == Corners::Region {
             self.apply_region();
         } else {
@@ -352,26 +372,32 @@ impl Surface {
         // SAFETY: matches the BeginDraw above.
         unsafe { interop.EndDraw() }
     }
+}
 
-    /// Hide or show the whole tree without touching the window.
-    pub fn set_visible(&self, visible: bool) -> windows::core::Result<()> {
-        self.root.SetIsVisible(visible)?;
-        self.outline_visual.SetIsVisible(visible)?;
-        self.content.SetIsVisible(visible)
-    }
+/// The side of a surface that touches the screen edge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flush {
+    None,
+    Top,
+    Bottom,
 }
 
 /// Region helpers that do not need the owning `Window` value.
 struct WindowRef(HWND);
 
 impl WindowRef {
-    fn set_round_region(&self, w: i32, h: i32, radius: i32) {
+    fn set_round_region(&self, w: i32, h: i32, radius: i32, flush: Flush) {
         use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, HGDIOBJ, SetWindowRgn};
         let d = (radius * 2).max(0);
         // SAFETY: the region is handed to the window (which then owns it) or
         // deleted here on failure.
         unsafe {
-            let region = CreateRoundRectRgn(0, 0, w + 1, h + 1, d, d);
+            let (top, bottom) = match flush {
+                Flush::None => (0, h + 1),
+                Flush::Top => (-d, h + 1),
+                Flush::Bottom => (0, h + 1 + d),
+            };
+            let region = CreateRoundRectRgn(0, top, w + 1, bottom, d, d);
             if region.is_invalid() {
                 return;
             }

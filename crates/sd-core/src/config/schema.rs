@@ -24,7 +24,7 @@ pub struct Settings {
     pub taskbar: Taskbar,
     pub notch: Notch,
     pub sensors: Sensors,
-    pub touch: Touch,
+    pub mini: Mini,
 }
 
 impl Default for Settings {
@@ -36,7 +36,7 @@ impl Default for Settings {
             taskbar: Taskbar::default(),
             notch: Notch::default(),
             sensors: Sensors::default(),
-            touch: Touch::default(),
+            mini: Mini::default(),
         }
     }
 }
@@ -142,11 +142,8 @@ pub enum Backdrop {
 pub struct Taskbar {
     pub enabled: bool,
     pub edge: Edge,
-    /// What happens to the Windows taskbar while Serenity Dock runs.
-    pub native_taskbar: NativeTaskbar,
-    /// Register an AppBar so maximized windows stop at the dock.
-    pub reserve_space: bool,
-    /// Bar height in logical pixels (before touch scaling).
+    /// Bar height in logical pixels. At the bottom edge the dock takes the
+    /// Windows taskbar's own band, so this only applies at the top.
     pub height: u32,
     pub monitors: MonitorScope,
     pub alignment: Alignment,
@@ -165,8 +162,6 @@ impl Default for Taskbar {
         Taskbar {
             enabled: true,
             edge: Edge::Bottom,
-            native_taskbar: NativeTaskbar::Coexist,
-            reserve_space: true,
             height: 48,
             monitors: MonitorScope::Primary,
             alignment: Alignment::Center,
@@ -182,18 +177,6 @@ pub enum Edge {
     #[default]
     Bottom,
     Top,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum NativeTaskbar {
-    /// Leave it alone; both bars share the screen edge.
-    #[default]
-    Coexist,
-    /// Switch the Windows taskbar to auto-hide.
-    AutoHide,
-    /// Auto-hide plus hide its windows entirely.
-    Hidden,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -224,11 +207,36 @@ pub struct PinnedApp {
     pub args: Option<String>,
 }
 
+/// The mini mode: a small floating window with the readings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Mini {
+    pub enabled: bool,
+    pub always_on_top: bool,
+    /// Top-left corner on screen in physical pixels, where the user last
+    /// left it. Missing until the window is first moved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<[i32; 2]>,
+}
+
+impl Default for Mini {
+    fn default() -> Self {
+        Mini {
+            enabled: false,
+            always_on_top: true,
+            position: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Notch {
     pub enabled: bool,
     pub expand_on_hover: bool,
+    /// Sensor rows and the indicator panel in the notch. Off by default:
+    /// the readings live in the mini mode; the notch shows clock and date.
+    pub indicators: bool,
 }
 
 impl Default for Notch {
@@ -236,6 +244,7 @@ impl Default for Notch {
         Notch {
             enabled: true,
             expand_on_hover: true,
+            indicators: false,
         }
     }
 }
@@ -280,6 +289,8 @@ pub struct Indicators {
     pub net_up: bool,
     pub net_down: bool,
     pub power_total: bool,
+    pub ram_used: bool,
+    pub gpu_power: bool,
 }
 
 impl Default for Indicators {
@@ -303,6 +314,8 @@ impl Indicators {
             SensorId::NetUp => &mut self.net_up,
             SensorId::NetDown => &mut self.net_down,
             SensorId::PowerTotal => &mut self.power_total,
+            SensorId::RamUsed => &mut self.ram_used,
+            SensorId::GpuPower => &mut self.gpu_power,
         }
     }
 
@@ -332,28 +345,14 @@ impl Indicators {
             net_up: false,
             net_down: false,
             power_total: false,
+            ram_used: false,
+            gpu_power: false,
         };
         for id in set.iter() {
             out.set(id, true);
         }
         out
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(default)]
-pub struct Touch {
-    pub mode: TouchMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum TouchMode {
-    /// Switch to touch sizing when touch input is detected.
-    #[default]
-    Auto,
-    Always,
-    Never,
 }
 
 /// Clamp a float into `range`; NaN and infinities fall back to `fallback`.

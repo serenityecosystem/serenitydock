@@ -1,13 +1,13 @@
-# Arsitektur Serenity Dock
+# 🧱 Arsitektur Serenity Dock
 
-## Tujuan teknis
+## 🎯 Tujuan teknis
 
 - Rust native penuh: `windows` crate untuk Win32/WinRT, Windows.UI.Composition + Direct2D + DirectWrite untuk render, tanpa WebView.
 - Target memori saat diam 25 sampai 40 MB dan CPU mendekati nol. Frame hanya dirender saat ada animasi atau data yang berubah.
 - Satu kode untuk x64 dan ARM64.
 - Tidak pernah meninggalkan sistem dalam keadaan rusak: taskbar bawaan dan AppBar selalu dipulihkan, termasuk setelah crash atau kill paksa.
 
-## Render
+## 🎨 Render
 
 Setiap permukaan (bar, notch) adalah jendela popup `WS_EX_NOREDIRECTIONBITMAP` yang isinya berasal dari pohon visual Windows.UI.Composition:
 
@@ -27,14 +27,18 @@ Tabel kemampuan per versi Windows ada di `sd-core::backdrop`. Ringkasnya, Window
 
 Animasi: spring di `sd-core::spring` dihitung di thread UI hanya selama ada gerakan. Selama itu loop dipacu oleh `DwmFlush` (satu langkah per vblank); setelah spring diam, loop kembali tidur di `GetMessage`.
 
-## Taskbar
+## 🧭 Taskbar
 
 - **Daftar jendela.** WinEvent hook out-of-context (buat, hapus, tampil, sembunyi, judul, minimize, cloak, foreground) hanya menandai bahwa ada perubahan. Daftar jendela dipindai ulang sekali setelah 60 ms tanpa event baru, jadi rentetan event dari browser yang mengganti judul tab tidak memicu puluhan pemindaian.
 - **Identitas aplikasi.** AppUserModelID jendela bila ada (aplikasi Store, Chrome, Terminal), selain itu path executable. Hasilnya di-cache per HWND dan dibuang begitu jendelanya hilang.
 - **AppBar.** Jendela bar sendiri didaftarkan sebagai AppBar. `ABM_SETPOS` hanya dikirim saat band berubah, karena setiap panggilan memaksa Windows mengatur ulang semua jendela maximize. Handle-nya dicatat di `state\appbar.toml` agar start berikutnya bisa membersihkan band yang tertinggal setelah kill paksa.
-- **Taskbar Windows.** State asli dibaca sekali dan ditulis ke `state\taskbar-backup.toml` sebelum perubahan pertama. Pemulihan berjalan tanpa lock dan aman dipanggil berkali-kali: dari menu Keluar, panic hook, `WM_ENDSESSION`, hotkey darurat, start berikutnya, dan `--restore-taskbar`.
+- **Taskbar Windows.** Selama bar tampil di bawah, taskbar Windows disembunyikan tanpa sembunyi otomatis sehingga ruangnya (band) tetap dipesan Windows; dock menempati band itu (`ABM_GETTASKBARPOS`) dan tidak mendaftarkan AppBar kedua. Di posisi Atas, taskbar disembunyikan otomatis dan dock memesan AppBar sendiri. State asli dibaca sekali dan ditulis ke `state\taskbar-backup.toml` sebelum perubahan pertama. Pemulihan berjalan tanpa lock dan aman dipanggil berkali-kali: dari menu Keluar, panic hook, `WM_ENDSESSION`, hotkey darurat, start berikutnya, dan `--restore-taskbar`.
 
-## Lapisan crate
+## 🔔 Area tray
+
+Saat taskbar Windows disembunyikan, `sd-win::trayhost` membuat jendela tersembunyi berkelas `Shell_TrayWnd` di proses kita sendiri, sehingga pesan `Shell_NotifyIcon` dari aplikasi lain sampai ke kita. Setiap `WM_COPYDATA` diteruskan apa adanya ke taskbar Explorer (dengan `SendMessageTimeout`), jadi tray Windows dan jawaban AppBar tetap sama seperti tanpa kita. Isi pesan diurai oleh `sd-core::tray` (logika murni, diuji dengan byte buffer, input rusak menjadi error). Ikon pengirim langsung disalin (`CopyIcon`) ke nilai yang menghancurkannya sendiri, antrean dibatasi 512 pesan, dan model dibatasi 128 ikon. Saat host berhenti atau aplikasi crash, jendela kita hilang dan Windows kembali memakai milik Explorer; aplikasi diminta mendaftarkan ulang ikonnya lewat `TaskbarCreated`.
+
+## 🧩 Lapisan crate
 
 ```text
 sd-app ──► sd-win ──► windows crate
@@ -51,12 +55,12 @@ sd-app ──► sd-win ──► windows crate
 | `sd-log` | subscriber `tracing`, file log berotasi | dilarang |
 | `sd-sensors` | model bacaan, trait provider, rantai dan circuit breaker, thread polling, provider sysinfo dan NVML, protokol helper | dilarang |
 | `helper/` (.NET 8) | helper perangkat keras berbasis LibreHardwareMonitor, dijalankan terpisah dengan hak admin | C# `unsafe` hanya untuk pointer shared memory |
-| `sd-win` | jendela, composition, teks, DWM, info OS, AppBar, taskbar Windows, pelacak jendela, ikon, menu; provider PDH dan baterai, jembatan helper (shared memory, pipe), pemasangan task; nanti tray, autostart | boleh, wajib `// SAFETY:` |
+| `sd-win` | jendela, composition, teks, DWM, info OS, AppBar, taskbar Windows, pelacak jendela, ikon, click watch, drop target (file yang diseret ke dock); provider PDH dan baterai, jembatan helper (shared memory, pipe), pemasangan task; nanti tray, autostart | boleh, wajib `// SAFETY:` |
 | `sd-app` | message loop, wiring thread, CLI | hanya lewat crate di atas |
 
 Arah dependensi selalu ke dalam: `sd-core` tidak tahu apa-apa tentang Windows, jadi semua logika yang bisa diuji tanpa OS diletakkan di sana.
 
-## Thread
+## 🧵 Thread
 
 | Thread | Tugas |
 |---|---|
@@ -67,7 +71,7 @@ Arah dependensi selalu ke dalam: `sd-core` tidak tahu apa-apa tentang Windows, j
 
 Komunikasi antar-thread memakai channel berkapasitas tetap ditambah `PostMessageW` untuk membangunkan thread UI. Tidak ada antrean tanpa batas.
 
-## Aturan kode
+## 📏 Aturan kode
 
 - `unwrap`, `expect`, `panic!`, `todo!`, dan `dbg!` ditolak clippy di luar test.
 - Setiap blok `unsafe` diberi komentar `// SAFETY:` (`clippy::undocumented_unsafe_blocks = deny`).
@@ -75,7 +79,7 @@ Komunikasi antar-thread memakai channel berkapasitas tetap ditambah `PostMessage
 - Kesalahan dari OS menjadi `Result` dengan konteks. Di batas thread, error dicatat ke log dan komponen yang gagal dinonaktifkan; aplikasi tidak ikut mati.
 - Profil rilis memakai `panic = "unwind"` agar panic hook sempat memulihkan taskbar.
 
-## Fase dan gerbang verifikasi
+## ✅ Fase dan gerbang verifikasi
 
 Daftar fase, isi, status, dan syarat selesainya ada di [ROADMAP.md](ROADMAP.md). Checklist uji manual per fase ada di [TESTING.md](TESTING.md).
 

@@ -45,9 +45,6 @@ pub const ENTRY_LEN: usize = 8;
 pub const FRAME_LEN: usize = HEADER_LEN + MAX_ENTRIES * ENTRY_LEN;
 pub const SEQ_OFFSET: usize = 8;
 
-pub const FLAG_ELEVATED: u32 = 1;
-pub const FLAG_CPU_TEMP: u32 = 2;
-
 const _: () = assert!(FRAME_LEN == 544);
 const _: () = assert!(FRAME_LEN <= SHM_SIZE);
 const _: () = assert!(

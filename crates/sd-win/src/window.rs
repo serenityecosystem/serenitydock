@@ -14,21 +14,30 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use sd_core::geometry::Rect;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
     UnregisterHotKey,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-    HWND_TOPMOST, IDC_ARROW, KillTimer, LoadCursorW, MA_NOACTIVATE, MSG, PM_REMOVE, PeekMessageW,
-    PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
-    SWP_NOOWNERZORDER, SetTimer, SetWindowPos, ShowWindow, TranslateMessage, UnregisterClassW, WM_CLOSE,
-    WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ENDSESSION, WM_HOTKEY, WM_LBUTTONUP, WM_MOUSEACTIVATE,
-    WM_MOUSEMOVE, WM_QUERYENDSESSION, WM_QUIT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW,
-    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, KillTimer, LoadCursorW, MA_NOACTIVATE, MSG, PM_REMOVE,
+    PeekMessageW, PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, SW_HIDE, SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE, SWP_NOOWNERZORDER, SetTimer, SetWindowPos, ShowWindow, TranslateMessage,
+    UnregisterClassW, WM_CAPTURECHANGED, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED,
+    WM_ENDSESSION, WM_HOTKEY, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
+    WM_QUERYENDSESSION, WM_QUIT, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW, WS_EX_NOACTIVATE,
+    WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GWL_EXSTYLE, GetClientRect, GetWindowLongPtrW, HTCAPTION, ICON_BIG, ICON_SMALL, IsIconic, SW_MINIMIZE,
+    SW_RESTORE, SW_SHOWNORMAL, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetForegroundWindow,
+    WINDOW_EX_STYLE, WM_CONTEXTMENU, WM_KEYDOWN, WM_NCHITTEST, WM_SETICON, WS_EX_APPWINDOW, WS_MINIMIZEBOX,
+    WS_SYSMENU,
 };
 use windows::core::PCWSTR;
 
@@ -78,10 +87,58 @@ pub enum EventKind {
     ExplorerRestarted,
     /// The sensor thread has a new snapshot.
     SensorsReady,
+    /// The tray icon was clicked (or chosen with the keyboard).
+    TrayOpen,
+    /// The tray icon was right-clicked.
+    TrayMenu,
+    /// A key was pressed in an activatable window (virtual-key code).
+    Key(u32),
+    /// Left button pressed (the click follows on release).
+    MouseDown {
+        x: i32,
+        y: i32,
+    },
+    /// The mouse capture went elsewhere (a drag ends here too).
+    CaptureLost,
+    /// Something is dragged over the window; screen coordinates.
+    DragHover {
+        x: i32,
+        y: i32,
+    },
+    /// The drag left the window or ended.
+    DragLeave,
+    /// Files were dropped (see `dnd::take_files`); screen coordinates.
+    FilesDropped {
+        x: i32,
+        y: i32,
+    },
+    /// The tray host queued icon updates; see `trayhost::drain`.
+    TrayIconsChanged,
+    /// Explorer showed its taskbar (Start opened); it was hidden again.
+    NativeTaskbarShown,
+    /// A mouse press outside the rectangles a `ClickWatch` guards.
+    /// A press outside an open popup; screen coordinates.
+    ClickOutside {
+        x: i32,
+        y: i32,
+    },
 }
 
 /// Posted by the sensor thread; see [`wake`].
 const WM_SENSORS: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 0x41;
+/// Posted when an event is queued from a callback that runs inside
+/// `GetMessage` (hooks, sent messages): without it the loop would sleep on
+/// until some unrelated message arrived.
+const WM_WAKE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 0x44;
+
+thread_local! {
+    static WAKE_WINDOW: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
+}
+
+/// The window that receives wake-ups for this thread's event queue.
+pub fn set_wake_window(hwnd: isize) {
+    WAKE_WINDOW.with(|w| w.set(hwnd));
+}
 
 /// Wake the UI thread from another thread. `hwnd` is a window of ours,
 /// passed as an integer so the closure holding it can be `Send`.
@@ -106,18 +163,54 @@ pub struct Event {
 
 thread_local! {
     static QUEUE: RefCell<VecDeque<Event>> = const { RefCell::new(VecDeque::new()) };
+    /// Windows with a draggable caption: hwnd -> (caption height, width
+    /// excluded on the right for buttons), both in client pixels.
+    static DRAG: RefCell<Vec<(isize, i32, i32)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn drag_region(hwnd: isize) -> Option<(i32, i32)> {
+    DRAG.with(|d| {
+        d.try_borrow()
+            .ok()?
+            .iter()
+            .find(|(h, ..)| *h == hwnd)
+            .map(|(_, height, exclude)| (*height, *exclude))
+    })
 }
 
 /// Message id Explorer broadcasts when its taskbar is (re)created.
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
 pub(crate) fn push_event(event: Event) {
+    let was_empty = QUEUE.with(|q| q.try_borrow().map(|q| q.is_empty()).unwrap_or(false));
+    queue_event(event);
+    if was_empty {
+        let target = WAKE_WINDOW.with(std::cell::Cell::get);
+        if target != 0 {
+            // SAFETY: a parameterless message to our own window; failure
+            // only means the window is gone.
+            let _ = unsafe {
+                windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+                    Some(HWND(target as *mut core::ffi::c_void)),
+                    WM_WAKE,
+                    WPARAM(0),
+                    LPARAM(0),
+                )
+            };
+        }
+    }
+}
+
+fn queue_event(event: Event) {
     QUEUE.with(|q| {
         let Ok(mut q) = q.try_borrow_mut() else { return };
         // Change notifications come in bursts; one pending copy is enough.
         if matches!(
             event.kind,
-            EventKind::TasksChanged | EventKind::ForegroundChanged | EventKind::SensorsReady
+            EventKind::TasksChanged
+                | EventKind::ForegroundChanged
+                | EventKind::SensorsReady
+                | EventKind::TrayIconsChanged
         ) && q.iter().any(|e| *e == event)
         {
             return;
@@ -176,6 +269,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             event(EventKind::SensorsReady);
             return LRESULT(0);
         }
+        WM_WAKE => return LRESULT(0),
         crate::appbar::WM_APPBAR => {
             event(EventKind::AppBar {
                 code: wparam.0 as u32,
@@ -184,12 +278,50 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             return LRESULT(0);
         }
         // Clicking the bar must never steal focus from the user's window.
-        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+        // The settings window is the exception: it is a normal window.
+        WM_MOUSEACTIVATE => {
+            // SAFETY: reading a style bit of our own window.
+            let ex = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
+            if ex & WS_EX_NOACTIVATE.0 != 0 {
+                return LRESULT(MA_NOACTIVATE as isize);
+            }
+        }
+        WM_NCHITTEST => {
+            if let Some((height, exclude)) = drag_region(hwnd.0 as isize) {
+                let mut pt = POINT {
+                    x: (lparam.0 & 0xFFFF) as u16 as i16 as i32,
+                    y: ((lparam.0 >> 16) & 0xFFFF) as u16 as i16 as i32,
+                };
+                let mut client = RECT::default();
+                // SAFETY: converting a point for our own window; out-pointers valid.
+                let ok = unsafe {
+                    ScreenToClient(hwnd, &mut pt).as_bool() && GetClientRect(hwnd, &mut client).is_ok()
+                };
+                if ok && pt.y >= 0 && pt.y < height && pt.x < client.right - exclude {
+                    return LRESULT(HTCAPTION as isize);
+                }
+            }
+        }
+        WM_KEYDOWN => event(EventKind::Key(wparam.0 as u32)),
+        crate::tray::WM_TRAY => {
+            // NOTIFYICON_VERSION_4: the low word of lParam is the event.
+            match (lparam.0 & 0xFFFF) as u32 {
+                crate::tray::NIN_SELECT | crate::tray::NIN_KEYSELECT => event(EventKind::TrayOpen),
+                WM_CONTEXTMENU => event(EventKind::TrayMenu),
+                _ => {}
+            }
+            return LRESULT(0);
+        }
         WM_MOUSEMOVE => {
             let (x, y) = lparam_point(lparam);
             event(EventKind::MouseMove { x, y });
         }
         WM_MOUSELEAVE => event(EventKind::MouseLeave),
+        WM_CAPTURECHANGED => event(EventKind::CaptureLost),
+        WM_LBUTTONDOWN => {
+            let (x, y) = lparam_point(lparam);
+            event(EventKind::MouseDown { x, y });
+        }
         WM_LBUTTONUP => {
             let (x, y) = lparam_point(lparam);
             event(EventKind::Click { x, y });
@@ -275,6 +407,7 @@ impl Drop for WindowClass {
 #[derive(Debug)]
 pub struct Window {
     hwnd: HWND,
+    topmost: bool,
     tracking_leave: bool,
     hotkeys: Vec<i32>,
     // Keeps the class registered while this window exists.
@@ -283,6 +416,26 @@ pub struct Window {
 
 impl Window {
     pub fn create(class: &Rc<WindowClass>, title: &str) -> windows::core::Result<Window> {
+        Window::create_with(
+            class,
+            title,
+            WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP,
+            true,
+        )
+    }
+
+    /// An ordinary window that takes focus and has a taskbar button, still
+    /// drawn entirely by composition. Used for the settings window.
+    pub fn create_app(class: &Rc<WindowClass>, title: &str) -> windows::core::Result<Window> {
+        Window::create_with(class, title, WS_EX_APPWINDOW | WS_EX_NOREDIRECTIONBITMAP, false)
+    }
+
+    fn create_with(
+        class: &Rc<WindowClass>,
+        title: &str,
+        ex_style: WINDOW_EX_STYLE,
+        topmost: bool,
+    ) -> windows::core::Result<Window> {
         let title = wide(title);
         // SAFETY: as in `register`.
         let instance = unsafe { GetModuleHandleW(None)? };
@@ -290,10 +443,14 @@ impl Window {
         // call; no parent, menu or create parameter.
         let hwnd = unsafe {
             CreateWindowExW(
-                WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP,
+                ex_style,
                 class.name(),
                 PCWSTR(title.as_ptr()),
-                WS_POPUP,
+                if topmost {
+                    WS_POPUP
+                } else {
+                    WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX
+                },
                 0,
                 0,
                 1,
@@ -306,6 +463,7 @@ impl Window {
         };
         Ok(Window {
             hwnd,
+            topmost,
             tracking_leave: false,
             hotkeys: Vec::new(),
             _class: Rc::clone(class),
@@ -320,20 +478,115 @@ impl Window {
         WindowId(self.hwnd.0 as isize)
     }
 
-    /// Move and resize, keeping the window top-most and inactive.
+    /// Move and resize without activating; shell windows stay top-most.
     pub fn set_bounds(&self, r: Rect) {
+        let (after, flags) = if self.topmost {
+            (Some(HWND_TOPMOST), SWP_NOACTIVATE | SWP_NOOWNERZORDER)
+        } else {
+            (None, SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOZORDER)
+        };
         // SAFETY: `hwnd` is a live window owned by this value.
+        let _ = unsafe { SetWindowPos(self.hwnd, after, r.x, r.y, r.w, r.h, flags) };
+    }
+
+    /// Show and bring to the front with keyboard focus, restoring it first
+    /// when it is minimized.
+    pub fn show_active(&self) {
+        // SAFETY: as above.
+        unsafe {
+            let restore = if IsIconic(self.hwnd).as_bool() {
+                SW_RESTORE
+            } else {
+                SW_SHOWNORMAL
+            };
+            let _ = ShowWindow(self.hwnd, restore);
+            let _ = SetForegroundWindow(self.hwnd);
+        }
+    }
+
+    /// Keep receiving mouse moves while the button is held outside the
+    /// window (slider drags).
+    pub fn capture(&self) {
+        // SAFETY: capture for our own window.
+        unsafe { SetCapture(self.hwnd) };
+    }
+
+    pub fn release_capture() {
+        // SAFETY: releases whatever capture this thread holds.
+        let _ = unsafe { ReleaseCapture() };
+    }
+
+    pub fn minimize(&self) {
+        // SAFETY: as above.
+        let _ = unsafe { ShowWindow(self.hwnd, SW_MINIMIZE) };
+    }
+
+    /// Join or leave the always-on-top band, without moving or activating.
+    pub fn set_topmost(&mut self, on: bool) {
+        self.topmost = on;
+        let after = if on { HWND_TOPMOST } else { HWND_NOTOPMOST };
+        // SAFETY: z-order change of our own window.
+        let _ = unsafe {
+            SetWindowPos(
+                self.hwnd,
+                Some(after),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+            )
+        };
+    }
+
+    /// Back to the top of the always-on-top band, without moving, resizing
+    /// or activating. Only for shell windows.
+    pub fn raise_topmost(&self) {
+        if !self.topmost {
+            return;
+        }
+        // SAFETY: z-order change of our own window.
         let _ = unsafe {
             SetWindowPos(
                 self.hwnd,
                 Some(HWND_TOPMOST),
-                r.x,
-                r.y,
-                r.w,
-                r.h,
-                SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
             )
         };
+    }
+
+    /// The top `height` pixels move the window when dragged, except the
+    /// `exclude_right` pixels at the right end (the close button).
+    pub fn set_drag_region(&self, height: i32, exclude_right: i32) {
+        let me = self.hwnd.0 as isize;
+        DRAG.with(|d| {
+            if let Ok(mut d) = d.try_borrow_mut() {
+                d.retain(|(h, ..)| *h != me);
+                d.push((me, height, exclude_right));
+            }
+        });
+    }
+
+    /// Taskbar and Alt+Tab icons. Windows keeps its own copy reference, so
+    /// the icons must outlive the window (the caller owns them).
+    pub fn set_icons(&self, small: Option<&crate::icon::Icon>, big: Option<&crate::icon::Icon>) {
+        for (kind, icon) in [(ICON_SMALL, small), (ICON_BIG, big)] {
+            if let Some(icon) = icon {
+                // SAFETY: WM_SETICON with a valid HICON owned by the caller.
+                let _ = unsafe {
+                    SendMessageW(
+                        self.hwnd,
+                        WM_SETICON,
+                        Some(WPARAM(kind as usize)),
+                        Some(LPARAM(icon.handle().0 as isize)),
+                    )
+                };
+            }
+        }
     }
 
     pub fn show(&self, visible: bool) {
@@ -386,6 +639,12 @@ impl Window {
 
 impl Drop for Window {
     fn drop(&mut self) {
+        let me = self.hwnd.0 as isize;
+        DRAG.with(|d| {
+            if let Ok(mut d) = d.try_borrow_mut() {
+                d.retain(|(h, ..)| *h != me);
+            }
+        });
         for id in self.hotkeys.drain(..) {
             // SAFETY: registered by `register_hotkey` on this window.
             let _ = unsafe { UnregisterHotKey(Some(self.hwnd), id) };

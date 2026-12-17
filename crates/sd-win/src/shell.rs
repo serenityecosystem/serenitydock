@@ -135,16 +135,22 @@ pub struct IconPixels {
 /// The icon Explorer shows for `target`, at roughly `size` pixels.
 pub fn icon(target: &str, size: i32) -> Option<IconPixels> {
     let path = wide(target);
-    // SAFETY: COM objects are released on drop; the bitmap is deleted below.
+    // SAFETY: COM objects are released on drop; each bitmap is deleted below.
     unsafe {
         let factory: IShellItemImageFactory =
             SHCreateItemFromParsingName(PCWSTR(path.as_ptr()), None).ok()?;
-        let bitmap = factory
-            .GetImage(SIZE { cx: size, cy: size }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)
-            .ok()?;
-        let pixels = bitmap_pixels(bitmap);
-        let _ = DeleteObject(HGDIOBJ(bitmap.0));
-        pixels
+        // Icon only first; some apps (packaged ones, some shortcuts) only
+        // answer when a thumbnail is allowed too.
+        for flags in [SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, SIIGBF_BIGGERSIZEOK] {
+            if let Ok(bitmap) = factory.GetImage(SIZE { cx: size, cy: size }, flags) {
+                let pixels = bitmap_pixels(bitmap);
+                let _ = DeleteObject(HGDIOBJ(bitmap.0));
+                if pixels.is_some() {
+                    return pixels;
+                }
+            }
+        }
+        None
     }
 }
 

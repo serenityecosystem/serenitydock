@@ -3,7 +3,8 @@
 use sd_core::geometry::{MonitorGeometry, Rect};
 use windows::Win32::Foundation::{POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
+    GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MONITORINFO,
+    MonitorFromPoint, MonitorFromRect,
 };
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor, MDT_EFFECTIVE_DPI,
@@ -28,6 +29,24 @@ pub fn primary() -> Option<MonitorGeometry> {
     // SAFETY: plain value arguments; the primary monitor always exists while
     // a desktop does, and the handle needs no release.
     let monitor = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
+    geometry(monitor)
+}
+
+/// The monitor that holds most of `r`, or the nearest one when `r` is off
+/// every screen. For windows the user can move between monitors.
+pub fn nearest(r: Rect) -> Option<MonitorGeometry> {
+    let rc = RECT {
+        left: r.x,
+        top: r.y,
+        right: r.right(),
+        bottom: r.bottom(),
+    };
+    // SAFETY: `rc` is a valid rectangle; the handle needs no release.
+    let monitor = unsafe { MonitorFromRect(&rc, MONITOR_DEFAULTTONEAREST) };
+    geometry(monitor)
+}
+
+fn geometry(monitor: HMONITOR) -> Option<MonitorGeometry> {
     if monitor.is_invalid() {
         return None;
     }

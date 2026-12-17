@@ -41,7 +41,28 @@ impl Text {
     /// A single-line format. `size` is in physical pixels (we draw at 96 DPI
     /// and scale sizes ourselves).
     pub fn format(&self, size: f32, weight: i32, align: Align) -> windows::core::Result<IDWriteTextFormat> {
-        let family = wide(FAMILY);
+        self.format_in(FAMILY, size, weight, align)
+    }
+
+    /// The system's icon font: "Segoe Fluent Icons" on Windows 11, "Segoe
+    /// MDL2 Assets" on Windows 10 (same code points for what we use).
+    pub fn icon_format(&self, size: f32) -> windows::core::Result<IDWriteTextFormat> {
+        let family = if crate::os::build_number() >= 22000 {
+            "Segoe Fluent Icons"
+        } else {
+            "Segoe MDL2 Assets"
+        };
+        self.format_in(family, size, 400, Align::Center)
+    }
+
+    fn format_in(
+        &self,
+        family: &str,
+        size: f32,
+        weight: i32,
+        align: Align,
+    ) -> windows::core::Result<IDWriteTextFormat> {
+        let family = wide(family);
         let locale = wide("");
         // SAFETY: both strings are NUL-terminated and outlive the call.
         let format = unsafe {

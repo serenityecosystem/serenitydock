@@ -36,8 +36,14 @@ const SHELL_CLASSES: &[&str] = &[
 
 /// The rule Windows itself roughly follows for taskbar buttons.
 pub fn is_task_window(w: &WindowFacts) -> bool {
-    if !w.visible || w.cloaked || w.own_process || w.title.trim().is_empty() {
+    if !w.visible || w.cloaked || w.title.trim().is_empty() {
         return false;
+    }
+    // Our own windows: only a real app window (the settings window) gets a
+    // button, so it can be restored after minimizing. The bar, notch and
+    // panels are tool windows and never do.
+    if w.own_process {
+        return w.app_window && !w.tool_window;
     }
     if SHELL_CLASSES.iter().any(|c| w.class.eq_ignore_ascii_case(c)) {
         return false;
@@ -105,9 +111,10 @@ impl TaskItem {
     }
 }
 
-/// Pins first, in pin order, then unpinned running apps. Running apps keep
-/// their position from `previous` so buttons do not jump around when focus
-/// changes; new apps go to the end.
+/// Every button in the order the user left them (`previous`, which the
+/// user can change by dragging), pinned or not. Buttons not in `previous`
+/// come after the rest, pins first: a newly opened app always appears at
+/// the right end, like the Windows taskbar.
 pub fn build_items(
     pins: &[ResolvedPin],
     windows: &[TaskWindow],
@@ -149,9 +156,9 @@ pub fn build_items(
         }
     }
 
-    let pinned = pins.len();
     let rank = |key: &AppKey| previous.iter().position(|k| k == key).unwrap_or(usize::MAX);
-    items[pinned..].sort_by_key(|it| rank(&it.key));
+    // Stable: buttons with the same rank (all new ones) keep pins-then-apps.
+    items.sort_by_key(|it| rank(&it.key));
 
     if let Some(fg) = foreground {
         for item in &mut items {
@@ -159,6 +166,26 @@ pub fn build_items(
         }
     }
     items
+}
+
+/// Where a dragged button lands: the slot whose centre is nearest to `x`.
+pub fn drop_slot(buttons: &[Rect], x: i32) -> Option<usize> {
+    buttons
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, r)| (r.x + r.w / 2 - x).abs())
+        .map(|(i, _)| i)
+}
+
+/// Move the button at `from` to `to`, shifting the ones between.
+pub fn move_item<T>(items: &mut [T], from: usize, to: usize) {
+    if from < items.len() && to < items.len() {
+        if from < to {
+            items[from..=to].rotate_left(1);
+        } else {
+            items[to..=from].rotate_right(1);
+        }
+    }
 }
 
 /// What a click on a running item should do.
@@ -185,7 +212,7 @@ pub fn click_action(item: &TaskItem, foreground: Option<isize>) -> ClickAction {
 
 /// Space reserved at the screen edge: the bar plus its margins.
 pub fn band_thickness(layout: BarLayout, scale: f64) -> i32 {
-    px(layout.height + 2.0 * layout.margin, scale).max(1)
+    px(layout.height, scale).max(1)
 }
 
 /// The band we ask the shell for, flush with the monitor edge.
@@ -207,14 +234,19 @@ pub fn fit_band(queried: Rect, edge: Edge, thickness: i32) -> Rect {
 }
 
 /// The bar inside the band the shell granted, inset by the margin.
+/// The bar fills the band's height (flush with the screen edge) and keeps
+/// the side margins.
 pub fn bar_in_band(band: Rect, layout: BarLayout, scale: f64) -> Rect {
     let m = px(layout.margin, scale).max(0);
-    Rect::new(
-        band.x + m,
-        band.y + m,
-        (band.w - 2 * m).max(1),
-        (band.h - 2 * m).max(1),
-    )
+    Rect::new(band.x + m, band.y, (band.w - 2 * m).max(1), band.h.max(1))
+}
+
+/// The band between the bottom of the work area and the bottom of the
+/// monitor, when the work area stops short of it. Physical pixels.
+pub fn band_from_work_area(monitor: Rect, work: Rect) -> Option<Rect> {
+    let top = work.bottom();
+    (top > monitor.y && top < monitor.bottom())
+        .then(|| Rect::new(monitor.x, top, monitor.w, monitor.bottom() - top))
 }
 
 /// Sizes for laying out the buttons, physical pixels.
@@ -231,6 +263,7 @@ pub struct ItemMetrics {
 pub fn layout_buttons(
     bar_w: i32,
     bar_h: i32,
+    right_reserved: i32,
     count: usize,
     m: ItemMetrics,
     align: Alignment,
@@ -238,17 +271,24 @@ pub fn layout_buttons(
     let size = m.button.min(bar_h).max(1);
     let y = (bar_h - size) / 2;
     let step = size + m.gap;
-    let launcher = Rect::new(m.padding, y, size, size);
-
-    let first_free = launcher.right() + m.gap * 2;
-    let available = (bar_w - m.padding - first_free).max(0);
+    // The launcher leads the row, with a double gap before the first app.
+    let lead = size + m.gap * 2;
+    // Room up to the tray area at the right.
+    let usable_right = (bar_w - right_reserved.max(0) - m.padding).max(0);
+    let available = (usable_right - m.padding - lead).max(0);
     let fits = ((available + m.gap) / step.max(1)).max(0) as usize;
     let shown = count.min(fits);
     let row_w = (shown as i32 * step - m.gap).max(0);
-    let start = match align {
-        Alignment::Start => first_free,
-        Alignment::Center => ((bar_w - row_w) / 2).max(first_free),
+    let group_w = if shown == 0 { size } else { lead + row_w };
+    // Centred on the whole bar, like the Windows 11 taskbar, whatever the
+    // tray takes. Only when the group would run into the tray does it move
+    // left, just enough.
+    let launcher_x = match align {
+        Alignment::Start => m.padding,
+        Alignment::Center => ((bar_w - group_w) / 2).min(usable_right - group_w).max(m.padding),
     };
+    let launcher = Rect::new(launcher_x, y, size, size);
+    let start = launcher.x + lead;
     let rects = (0..shown)
         .map(|i| Rect::new(start + i as i32 * step, y, size, size))
         .collect();
@@ -260,8 +300,31 @@ pub fn hit_test(rects: &[Rect], x: i32, y: i32) -> Option<usize> {
 }
 
 /// A window counts as fullscreen when it covers the whole monitor.
-pub fn is_fullscreen(window: Rect, monitor: Rect, class: &str) -> bool {
-    if SHELL_CLASSES.iter().any(|c| class.eq_ignore_ascii_case(c)) {
+/// Shell overlays that cover the screen while open but are not apps: Start,
+/// Search, Task View, Alt+Tab, the input switcher, the lock screen.
+const OVERLAY_CLASSES: &[&str] = &[
+    "Windows.UI.Core.CoreWindow",
+    "XamlExplorerHostIslandWindow",
+    "MultitaskingViewFrame",
+    "TaskSwitcherWnd",
+    "ForegroundStaging",
+    "Shell_InputSwitchTopLevelWindow",
+    "TopLevelWindowForOverflowXamlIsland",
+    "LockScreenBackstopFrame",
+];
+
+/// A fullscreen app (game, video, presentation) covers the whole monitor.
+/// A maximized window is not one: its frame pokes a few pixels past the
+/// work area, which equals the monitor when no space is reserved, and
+/// treating it as fullscreen made the bar vanish whenever a window was
+/// maximized.
+pub fn is_fullscreen(window: Rect, monitor: Rect, class: &str, maximized: bool) -> bool {
+    if maximized
+        || SHELL_CLASSES
+            .iter()
+            .chain(OVERLAY_CLASSES)
+            .any(|c| class.eq_ignore_ascii_case(c))
+    {
         return false;
     }
     window.x <= monitor.x
@@ -321,6 +384,22 @@ impl AppBarRecord {
 mod tests {
     use super::*;
 
+    #[test]
+    fn band_follows_the_work_area_exactly() {
+        let m = Rect::new(0, 0, 1920, 1080);
+        assert_eq!(
+            band_from_work_area(m, Rect::new(0, 0, 1920, 1032)),
+            Some(Rect::new(0, 1032, 1920, 48))
+        );
+        // A full-height work area has no band.
+        assert_eq!(band_from_work_area(m, m), None);
+        let m2 = Rect::new(1920, -200, 2560, 1440);
+        assert_eq!(
+            band_from_work_area(m2, Rect::new(1920, -200, 2560, 1380)),
+            Some(Rect::new(1920, 1180, 2560, 60))
+        );
+    }
+
     fn app(title: &str) -> WindowFacts {
         WindowFacts {
             visible: true,
@@ -333,6 +412,19 @@ mod tests {
     #[test]
     fn task_window_rules() {
         assert!(is_task_window(&app("Docs")));
+        let ours = WindowFacts {
+            own_process: true,
+            class: "SerenityDock.Surface".into(),
+            ..app("Pengaturan Serenity Dock")
+        };
+        assert!(!is_task_window(&ours), "bar and notch never get a button");
+        assert!(
+            is_task_window(&WindowFacts {
+                app_window: true,
+                ..ours
+            }),
+            "the settings window does"
+        );
         assert!(!is_task_window(&WindowFacts {
             visible: false,
             ..app("x")
@@ -424,6 +516,37 @@ mod tests {
     }
 
     #[test]
+    fn the_users_order_wins_and_new_apps_go_right() {
+        // The user dragged "c" (running) before pin "a".
+        let previous = vec![key("c"), key("a"), key("b")];
+        let items = build_items(
+            &[pin("a"), pin("b")],
+            &[win(1, "c"), win(2, "d")],
+            None,
+            &previous,
+        );
+        let keys: Vec<_> = items.iter().map(|i| i.key.clone()).collect();
+        assert_eq!(keys, vec![key("c"), key("a"), key("b"), key("d")]);
+    }
+
+    #[test]
+    fn dragging_moves_one_button() {
+        let mut v = vec![1, 2, 3, 4];
+        move_item(&mut v, 0, 2);
+        assert_eq!(v, vec![2, 3, 1, 4]);
+        move_item(&mut v, 3, 0);
+        assert_eq!(v, vec![4, 2, 3, 1]);
+        move_item(&mut v, 1, 9);
+        assert_eq!(v, vec![4, 2, 3, 1]);
+        let r = |x| Rect::new(x, 0, 40, 40);
+        let buttons = [r(0), r(44), r(88)];
+        assert_eq!(drop_slot(&buttons, 70), Some(1));
+        assert_eq!(drop_slot(&buttons, 500), Some(2));
+        assert_eq!(drop_slot(&buttons, -50), Some(0));
+        assert_eq!(drop_slot(&[], 10), None);
+    }
+
+    #[test]
     fn unpinned_order_is_stable() {
         let previous = vec![key("y"), key("x")];
         let items = build_items(&[], &[win(1, "x"), win(2, "y"), win(3, "z")], None, &previous);
@@ -462,15 +585,15 @@ mod tests {
             margin: 8.0,
         };
         let t = band_thickness(layout, 1.0);
-        assert_eq!(t, 64);
+        assert_eq!(t, 48);
         assert_eq!(
             proposed_band(monitor, Edge::Bottom, t),
-            Rect::new(0, 1016, 1920, 64)
+            Rect::new(0, 1032, 1920, 48)
         );
-        assert_eq!(proposed_band(monitor, Edge::Top, t), Rect::new(0, 0, 1920, 64));
+        assert_eq!(proposed_band(monitor, Edge::Top, t), Rect::new(0, 0, 1920, 48));
         // The shell moved our band above a 48 px Windows taskbar.
-        let granted = Rect::new(0, 968, 1920, 64);
-        assert_eq!(bar_in_band(granted, layout, 1.0), Rect::new(8, 976, 1904, 48));
+        let granted = Rect::new(0, 984, 1920, 48);
+        assert_eq!(bar_in_band(granted, layout, 1.0), Rect::new(8, 984, 1904, 48));
     }
 
     #[test]
@@ -490,28 +613,47 @@ mod tests {
 
     #[test]
     fn centred_buttons() {
-        let (launcher, rects) = layout_buttons(1000, 48, 3, M, Alignment::Center);
-        assert_eq!(launcher, Rect::new(8, 4, 40, 40));
+        // A tray of 300 px does not pull the group off the middle.
+        let (launcher, rects) = layout_buttons(1000, 48, 300, 3, M, Alignment::Center);
         assert_eq!(rects.len(), 3);
-        let row = rects[2].right() - rects[0].x;
-        assert_eq!(row, 3 * 40 + 2 * 4);
-        assert_eq!(rects[0].x, (1000 - row) / 2);
+        // Launcher and apps form one group centred on the whole bar.
+        assert_eq!(rects[0].x, launcher.right() + 2 * M.gap);
         assert_eq!(rects[1].x - rects[0].right(), 4);
+        assert!((launcher.x + rects[2].right() - 1000).abs() <= 1);
+        // With no apps the launcher alone sits in the middle.
+        let (alone, none) = layout_buttons(1000, 48, 300, 0, M, Alignment::Center);
+        assert!(none.is_empty());
+        assert_eq!(alone.x, (1000 - 40) / 2);
+        // Opening one more app keeps the group centred (it grows both ways).
+        let (l4, r4) = layout_buttons(1000, 48, 300, 4, M, Alignment::Center);
+        assert!((l4.x + r4[3].right() - 1000).abs() <= 1);
+        assert!(l4.x < launcher.x);
+    }
+
+    #[test]
+    fn a_long_row_moves_left_only_as_far_as_the_tray_needs() {
+        // 12 apps: 4 + 44 + 12 * 44 = 576 wide, centred would end at 788,
+        // past the tray starting at 700 - 8.
+        let (launcher, rects) = layout_buttons(1000, 48, 300, 12, M, Alignment::Center);
+        let end = rects.last().unwrap().right();
+        assert!(end <= 1000 - 300 - M.padding, "{end}");
+        assert_eq!(end, 1000 - 300 - M.padding);
+        assert!(launcher.x >= M.padding);
     }
 
     #[test]
     fn start_aligned_buttons_follow_the_launcher() {
-        let (launcher, rects) = layout_buttons(1000, 48, 2, M, Alignment::Start);
+        let (launcher, rects) = layout_buttons(1000, 48, 0, 2, M, Alignment::Start);
         assert_eq!(rects[0].x, launcher.right() + 8);
     }
 
     #[test]
     fn overflow_is_dropped_not_overlapped() {
-        let (launcher, rects) = layout_buttons(300, 48, 50, M, Alignment::Center);
+        let (launcher, rects) = layout_buttons(300, 48, 0, 50, M, Alignment::Center);
         assert!(!rects.is_empty() && rects.len() < 50);
         assert!(rects.last().unwrap().right() <= 300 - M.padding);
         assert!(rects[0].x >= launcher.right());
-        let (_, none) = layout_buttons(40, 48, 5, M, Alignment::Center);
+        let (_, none) = layout_buttons(40, 48, 0, 5, M, Alignment::Center);
         assert!(none.is_empty());
     }
 
@@ -528,13 +670,22 @@ mod tests {
         assert!(is_fullscreen(
             Rect::new(0, 0, 1920, 1080),
             monitor,
-            "UnityWndClass"
+            "UnityWndClass",
+            false
         ));
-        assert!(is_fullscreen(Rect::new(-8, -8, 1936, 1096), monitor, "x"));
-        assert!(!is_fullscreen(Rect::new(0, 0, 1920, 1040), monitor, "x"));
+        assert!(is_fullscreen(Rect::new(-8, -8, 1936, 1096), monitor, "x", false));
+        assert!(!is_fullscreen(Rect::new(0, 0, 1920, 1040), monitor, "x", false));
         assert!(
-            !is_fullscreen(monitor, monitor, "WorkerW"),
+            !is_fullscreen(monitor, monitor, "WorkerW", false),
             "desktop is not a fullscreen app"
+        );
+        assert!(
+            !is_fullscreen(Rect::new(-8, -8, 1936, 1096), monitor, "Chrome_WidgetWin_1", true),
+            "a maximized window with no reserved space is not fullscreen"
+        );
+        assert!(
+            !is_fullscreen(monitor, monitor, "Windows.UI.Core.CoreWindow", false),
+            "Start and Search are not fullscreen apps"
         );
     }
 

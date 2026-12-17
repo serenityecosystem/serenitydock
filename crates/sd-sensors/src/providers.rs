@@ -33,6 +33,7 @@ impl std::fmt::Debug for SysinfoProvider {
 const SYSINFO: SensorSet = SensorSet::EMPTY
     .with(SensorId::CpuLoad)
     .with(SensorId::RamLoad)
+    .with(SensorId::RamUsed)
     .with(SensorId::NetUp)
     .with(SensorId::NetDown);
 
@@ -51,7 +52,8 @@ impl Provider for SysinfoProvider {
     }
 
     fn sample(&mut self, wanted: SensorSet, out: &mut Values) -> Result<(), ProviderError> {
-        if wanted.contains(SensorId::CpuLoad) || wanted.contains(SensorId::RamLoad) {
+        let memory = wanted.contains(SensorId::RamLoad) || wanted.contains(SensorId::RamUsed);
+        if wanted.contains(SensorId::CpuLoad) || memory {
             if self.system.is_none() {
                 self.system = Some(System::new().map_err(|e| ProviderError::Unavailable(e.to_string()))?);
                 self.cpu_primed = false;
@@ -64,14 +66,15 @@ impl Provider for SysinfoProvider {
                     }
                     self.cpu_primed = true;
                 }
-                if wanted.contains(SensorId::RamLoad) {
+                if memory {
                     sys.refresh_memory();
                     let total = sys.total_memory();
-                    if total > 0 {
-                        out.measured(
-                            SensorId::RamLoad,
-                            (sys.used_memory() as f64 / total as f64 * 100.0) as f32,
-                        );
+                    let used = sys.used_memory();
+                    if total > 0 && wanted.contains(SensorId::RamLoad) {
+                        out.measured(SensorId::RamLoad, (used as f64 / total as f64 * 100.0) as f32);
+                    }
+                    if total > 0 && wanted.contains(SensorId::RamUsed) {
+                        out.measured(SensorId::RamUsed, used as f32);
                     }
                 }
             }
@@ -134,7 +137,8 @@ const NVML: SensorSet = SensorSet::EMPTY
     .with(SensorId::GpuTemp)
     .with(SensorId::GpuLoad)
     .with(SensorId::GpuClock)
-    .with(SensorId::GpuFan);
+    .with(SensorId::GpuFan)
+    .with(SensorId::GpuPower);
 
 impl Provider for NvmlProvider {
     fn source(&self) -> Source {
@@ -184,6 +188,12 @@ impl Provider for NvmlProvider {
             && let Ok(rpm) = device.fan_speed_rpm(0)
         {
             out.measured(SensorId::GpuFan, rpm as f32);
+        }
+        // Board power in milliwatts; some laptop GPUs do not report it.
+        if wanted.contains(SensorId::GpuPower)
+            && let Ok(mw) = device.power_usage()
+        {
+            out.measured(SensorId::GpuPower, mw as f32 / 1000.0);
         }
         Ok(())
     }

@@ -56,7 +56,11 @@ impl Key {
     }
 
     fn string(&self, name: &str) -> Option<String> {
-        let (_, bytes) = self.read::<128>(name)?;
+        self.string_n::<128>(name)
+    }
+
+    fn string_n<const N: usize>(&self, name: &str) -> Option<String> {
+        let (_, bytes) = self.read::<N>(name)?;
         let units: Vec<u16> = bytes
             .chunks_exact(2)
             .map(|c| u16::from_le_bytes([c[0], c[1]]))
@@ -88,6 +92,65 @@ pub fn apps_use_dark_theme() -> bool {
     Key::open(HKEY_CURRENT_USER, PERSONALIZE)
         .and_then(|k| k.dword("AppsUseLightTheme"))
         .is_none_or(|v| v == 0)
+}
+
+/// The taskbar and Start use the light theme ("Choose your default Windows
+/// mode"). Defaults to dark when the value is missing.
+pub fn system_uses_light_theme() -> bool {
+    Key::open(HKEY_CURRENT_USER, PERSONALIZE)
+        .and_then(|k| k.dword("SystemUsesLightTheme"))
+        .is_some_and(|v| v != 0)
+}
+
+/// Windows' taskbar size choices (see `sd_core::style::TaskbarSize`).
+pub fn taskbar_size() -> sd_core::style::TaskbarSize {
+    let key = Key::open(
+        HKEY_CURRENT_USER,
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+    );
+    let read = |name: &str| key.as_ref().and_then(|k| k.dword(name));
+    sd_core::style::TaskbarSize::from_registry(read("IconSizePreference"), read("TaskbarSi"))
+}
+
+/// Windows 11's per-app "show icon on the taskbar" choices from Settings ›
+/// Personalization › Taskbar › Other system tray icons, as (executable path,
+/// promoted) pairs. Empty on Windows 10 or when unreadable; at most 512.
+pub fn tray_promotions() -> Vec<(String, bool)> {
+    use windows::Win32::System::Registry::RegEnumKeyExW;
+    use windows::core::PWSTR;
+    const ROOT: &str = r"Control Panel\NotifyIconSettings";
+    let Some(root) = Key::open(HKEY_CURRENT_USER, ROOT) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for index in 0..512u32 {
+        let mut name = [0u16; 64];
+        let mut len = name.len() as u32;
+        // SAFETY: `name` holds `len` characters; the key is open.
+        let status = unsafe {
+            RegEnumKeyExW(
+                root.0,
+                index,
+                Some(PWSTR(name.as_mut_ptr())),
+                &mut len,
+                None,
+                None,
+                None,
+                None,
+            )
+        };
+        if status != ERROR_SUCCESS {
+            break;
+        }
+        let sub = String::from_utf16_lossy(&name[..(len as usize).min(name.len())]);
+        let Some(key) = Key::open(HKEY_CURRENT_USER, &format!("{ROOT}\\{sub}")) else {
+            continue;
+        };
+        if let Some(path) = key.string_n::<2048>("ExecutablePath") {
+            out.push((path, key.dword("IsPromoted").is_some_and(|v| v != 0)));
+        }
+    }
+    out
 }
 
 /// "Transparency effects" in Settings › Personalization › Colors.

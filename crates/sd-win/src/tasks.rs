@@ -17,11 +17,11 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GW_OWNER, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
-    GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
-    IsWindowVisible, PostMessageW, SC_CLOSE, SC_MINIMIZE, SW_RESTORE, SetForegroundWindow, ShowWindow,
-    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_SYSCOMMAND, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW,
+    BringWindowToTop, EnumWindows, GW_OWNER, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindow,
+    GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
+    IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW, SC_CLOSE, SC_MINIMIZE, SW_RESTORE,
+    SetForegroundWindow, ShowWindow, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_SYSCOMMAND,
+    WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -111,6 +111,31 @@ pub fn exe_path(h: isize) -> Option<String> {
             .is_ok();
         let _ = CloseHandle(process);
         ok.then(|| String::from_utf16_lossy(&buf[..(len as usize).min(buf.len())]))
+    }
+}
+
+/// When the process that owns window `h` started (100 ns since 1601), for
+/// ordering things by "opened most recently". `None` if unreadable.
+pub fn process_start(h: isize) -> Option<u64> {
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::Threading::GetProcessTimes;
+    let pid = pid_of(hwnd(h));
+    if pid == 0 {
+        return None;
+    }
+    // SAFETY: limited query rights suffice for the times; the handle is
+    // closed before returning.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut created, mut exited, mut kernel, mut user) = (
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+        );
+        let ok = GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user).is_ok();
+        let _ = CloseHandle(process);
+        ok.then(|| (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
     }
 }
 
@@ -227,8 +252,60 @@ pub fn window_rect(h: isize) -> Option<Rect> {
     Some(Rect::from_ltrb(r.left, r.top, r.right, r.bottom))
 }
 
-/// Bring a window to the front, restoring it if minimized. Allowed because
-/// the click that asked for it was input to our process.
+/// Whether the process that owns window `h` runs elevated ("Run as
+/// administrator"). Our input cannot reach such a window (UIPI). A token we
+/// are not allowed to open is itself the sign of a higher integrity level.
+pub fn is_elevated(h: isize) -> bool {
+    use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
+    use windows::Win32::System::Threading::OpenProcessToken;
+    let pid = pid_of(hwnd(h));
+    // SAFETY: plain id query.
+    if pid == 0 || pid == unsafe { GetCurrentProcessId() } {
+        return false;
+    }
+    // SAFETY: handles are closed before returning; `elevation` is a valid
+    // out-buffer of the size passed.
+    unsafe {
+        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return false;
+        };
+        let mut token = windows::Win32::Foundation::HANDLE::default();
+        let opened = OpenProcessToken(process, TOKEN_QUERY, &mut token).is_ok();
+        let _ = CloseHandle(process);
+        if !opened {
+            return true;
+        }
+        let mut elevation = TOKEN_ELEVATION::default();
+        let mut len = 0u32;
+        let ok = GetTokenInformation(
+            token,
+            TokenElevation,
+            Some((&raw mut elevation).cast()),
+            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+            &mut len,
+        )
+        .is_ok();
+        let _ = CloseHandle(token);
+        ok && elevation.TokenIsElevated != 0
+    }
+}
+
+/// Whether the foreground window is an elevated one (see [`is_elevated`]).
+pub fn foreground_is_elevated() -> bool {
+    foreground().is_some_and(is_elevated)
+}
+
+/// Whether Start, Search or another shell overlay is open in front.
+pub fn shell_overlay_open() -> bool {
+    foreground().is_some_and(|fg| OVERLAY_CLASSES.contains(&class_name(fg).as_str()))
+}
+
+/// Classes of shell overlays that sit in front while open (Start, Search).
+const OVERLAY_CLASSES: &[&str] = &["Windows.UI.Core.CoreWindow"];
+
+/// Bring a window to the front with keyboard focus. Start or Search, if
+/// open, is closed first; when Windows still refuses the switch (its
+/// foreground lock), one Alt tap lifts the lock and we try once more.
 pub fn activate(h: isize) {
     let w = hwnd(h);
     // SAFETY: plain window-management calls on a handle we listed.
@@ -236,11 +313,33 @@ pub fn activate(h: isize) {
         if !IsWindow(Some(w)).as_bool() {
             return;
         }
+        if let Some(fg) = foreground()
+            && OVERLAY_CLASSES.contains(&class_name(fg).as_str())
+        {
+            crate::input::dismiss_shell_overlay();
+        }
         if IsIconic(w).as_bool() {
             let _ = ShowWindow(w, SW_RESTORE);
         }
-        let _ = SetForegroundWindow(w);
+        let switched = SetForegroundWindow(w).as_bool() && foreground() == Some(h);
+        if !switched {
+            // The Alt tap cannot reach an elevated foreground window (UIPI);
+            // then the shell's own switch is the way that still works.
+            if foreground_is_elevated() {
+                windows::Win32::UI::WindowsAndMessaging::SwitchToThisWindow(w, true);
+            } else {
+                crate::input::release_foreground_lock();
+                let _ = SetForegroundWindow(w);
+                let _ = BringWindowToTop(w);
+            }
+        }
     }
+}
+
+/// Whether `h` is maximized (it then covers the work area, not the screen).
+pub fn is_maximized(h: isize) -> bool {
+    // SAFETY: IsZoomed accepts any handle.
+    unsafe { IsZoomed(hwnd(h)) }.as_bool()
 }
 
 /// WM_SYSCOMMAND goes through UIPI, so elevated windows obey too.
@@ -253,6 +352,19 @@ pub fn minimize(h: isize) {
     syscommand(h, SC_MINIMIZE);
 }
 
+pub fn maximize(h: isize) {
+    syscommand(h, windows::Win32::UI::WindowsAndMessaging::SC_MAXIMIZE);
+}
+
+pub fn restore(h: isize) {
+    syscommand(h, windows::Win32::UI::WindowsAndMessaging::SC_RESTORE);
+}
+
+pub fn is_minimized(h: isize) -> bool {
+    // SAFETY: IsIconic accepts any handle.
+    unsafe { IsIconic(hwnd(h)) }.as_bool()
+}
+
 /// Ask the window to close, the same way its title-bar button would.
 pub fn close(h: isize) {
     syscommand(h, SC_CLOSE);
@@ -263,6 +375,7 @@ const EVENT_SYSTEM_FOREGROUND: u32 = 0x0003;
 const EVENT_SYSTEM_MINIMIZESTART: u32 = 0x0016;
 const EVENT_SYSTEM_MINIMIZEEND: u32 = 0x0017;
 const EVENT_OBJECT_CREATE: u32 = 0x8000;
+const EVENT_OBJECT_SHOW: u32 = 0x8002;
 const EVENT_OBJECT_HIDE: u32 = 0x8003;
 const EVENT_OBJECT_NAMECHANGE: u32 = 0x800C;
 const EVENT_OBJECT_CLOAKED: u32 = 0x8017;
@@ -280,6 +393,15 @@ unsafe extern "system" fn win_event(
 ) {
     // Only whole windows matter, not their child objects (carets, scroll bars).
     if id_object != OBJID_WINDOW || id_child != 0 || h.is_invalid() {
+        return;
+    }
+    // Explorer shows its taskbar again whenever Start opens (Windows key, our
+    // Start button). In hidden mode it is put straight back.
+    if event == EVENT_OBJECT_SHOW && crate::taskbar::shown(h) {
+        push_event(Event {
+            window: WindowId(0),
+            kind: EventKind::NativeTaskbarShown,
+        });
         return;
     }
     let kind = if event == EVENT_SYSTEM_FOREGROUND {

@@ -16,7 +16,7 @@ use sd_core::backdrop;
 use sd_core::config::{Appearance, Backdrop};
 use sd_core::geometry::Rect;
 use sd_core::style::Palette;
-use sd_win::comp::{Composition, Surface};
+use sd_win::comp::{Composition, Flush, Surface};
 use sd_win::text::{self, Align, Text};
 use sd_win::window::{self, Window, WindowClass};
 use windows::Win32::System::Threading::{
@@ -43,7 +43,7 @@ fn exercise(comp: &Composition, class: &Rc<WindowClass>, text: &Text) {
     let mut surface = Surface::new(comp, window.hwnd()).unwrap();
     window.set_bounds(Rect::new(40, 40, 320, 48));
     window.show(true);
-    surface.set_size(320, 48, 12.0).unwrap();
+    surface.set_size(320, 48, 12.0, Flush::Bottom).unwrap();
     let format = text.format(14.0, 600, Align::Center).unwrap();
 
     for mode in [
@@ -61,7 +61,7 @@ fn exercise(comp: &Composition, class: &Rc<WindowClass>, text: &Text) {
         surface
             .set_style(resolved, palette.tint, palette.outline)
             .unwrap();
-        surface.set_size(360, 120, 16.0).unwrap();
+        surface.set_size(360, 120, 16.0, Flush::Top).unwrap();
         surface
             .draw(|dc, (w, h)| text::draw(dc, "Serenity Dock 12:34", &format, [0.0, 0.0, w, h], palette.text))
             .unwrap();

@@ -22,16 +22,10 @@ pub enum SensorId {
     NetUp,
     NetDown,
     PowerTotal,
-}
-
-/// Group used to lay indicators out in the notch panel and in settings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SensorCategory {
-    Cpu,
-    Gpu,
-    Memory,
-    Network,
-    Power,
+    // Added in phase 6a. New ids go at the end: the index is part of the
+    // helper's shared-memory format and of saved bit sets.
+    RamUsed,
+    GpuPower,
 }
 
 /// Unit a reading is expressed in once it leaves the sensor module.
@@ -42,12 +36,13 @@ pub enum Unit {
     Megahertz,
     Rpm,
     BytesPerSecond,
+    Bytes,
     Watt,
 }
 
 impl SensorId {
     /// Every indicator, in display order.
-    pub const ALL: [SensorId; 12] = [
+    pub const ALL: [SensorId; 14] = [
         SensorId::CpuTemp,
         SensorId::CpuLoad,
         SensorId::CpuClock,
@@ -60,6 +55,8 @@ impl SensorId {
         SensorId::NetUp,
         SensorId::NetDown,
         SensorId::PowerTotal,
+        SensorId::RamUsed,
+        SensorId::GpuPower,
     ];
 
     /// Number of indicators; sizes the fixed arrays used by the sensor snapshot.
@@ -85,20 +82,8 @@ impl SensorId {
             SensorId::NetUp => "net_up",
             SensorId::NetDown => "net_down",
             SensorId::PowerTotal => "power_total",
-        }
-    }
-
-    pub const fn category(self) -> SensorCategory {
-        match self {
-            SensorId::CpuTemp | SensorId::CpuLoad | SensorId::CpuClock | SensorId::CpuFan => {
-                SensorCategory::Cpu
-            }
-            SensorId::GpuTemp | SensorId::GpuLoad | SensorId::GpuClock | SensorId::GpuFan => {
-                SensorCategory::Gpu
-            }
-            SensorId::RamLoad => SensorCategory::Memory,
-            SensorId::NetUp | SensorId::NetDown => SensorCategory::Network,
-            SensorId::PowerTotal => SensorCategory::Power,
+            SensorId::RamUsed => "ram_used",
+            SensorId::GpuPower => "gpu_power",
         }
     }
 
@@ -109,7 +94,8 @@ impl SensorId {
             SensorId::CpuClock | SensorId::GpuClock => Unit::Megahertz,
             SensorId::CpuFan | SensorId::GpuFan => Unit::Rpm,
             SensorId::NetUp | SensorId::NetDown => Unit::BytesPerSecond,
-            SensorId::PowerTotal => Unit::Watt,
+            SensorId::RamUsed => Unit::Bytes,
+            SensorId::PowerTotal | SensorId::GpuPower => Unit::Watt,
         }
     }
 }
@@ -145,10 +131,6 @@ impl SensorSet {
 
     pub const fn is_empty(self) -> bool {
         self.0 == 0
-    }
-
-    pub const fn intersects(self, other: SensorSet) -> bool {
-        self.0 & other.0 != 0
     }
 
     pub fn iter(self) -> impl Iterator<Item = SensorId> {
@@ -202,18 +184,5 @@ mod tests {
     #[test]
     fn from_bits_drops_unknown_bits() {
         assert_eq!(SensorSet::from_bits(u16::MAX), SensorSet::FULL);
-    }
-
-    #[test]
-    fn every_category_has_an_indicator() {
-        for cat in [
-            SensorCategory::Cpu,
-            SensorCategory::Gpu,
-            SensorCategory::Memory,
-            SensorCategory::Network,
-            SensorCategory::Power,
-        ] {
-            assert!(SensorId::ALL.iter().any(|id| id.category() == cat), "{cat:?}");
-        }
     }
 }

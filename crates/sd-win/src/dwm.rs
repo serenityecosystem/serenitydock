@@ -2,17 +2,18 @@
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Dwm::{
-    DWMWA_USE_HOSTBACKDROPBRUSH, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DwmFlush,
+    DWMWA_USE_HOSTBACKDROPBRUSH, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND, DwmFlush,
     DwmSetWindowAttribute,
 };
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::core::{s, w};
 use windows_core::BOOL;
 
-/// We draw our own corners; ask DWM not to round the window (Windows 11).
-/// Fails harmlessly on Windows 10, which does not know the attribute.
-pub fn disable_system_corners(hwnd: HWND) {
-    let pref = DWMWCP_DONOTROUND;
+/// Round the window with DWM's own corners (`round`), or leave the corners
+/// to our visuals. Windows 11; fails harmlessly on Windows 10, which does
+/// not know the attribute.
+pub fn set_system_corners(hwnd: HWND, round: bool) {
+    let pref = if round { DWMWCP_ROUND } else { DWMWCP_DONOTROUND };
     // SAFETY: `pref` is the documented 4-byte value for this attribute.
     let _ = unsafe {
         DwmSetWindowAttribute(
