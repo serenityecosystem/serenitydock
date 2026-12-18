@@ -1,6 +1,8 @@
-# 🧪 Pengujian
+# 🧪 Testing
 
-## 🤖 Otomatis
+**English** · [Bahasa Indonesia](TESTING.id.md)
+
+## 🤖 Automated
 
 ```powershell
 cargo fmt --all --check
@@ -8,274 +10,297 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-CI menjalankan perintah yang sama di Windows x64, Windows ARM64, dan Linux (crate inti).
+CI runs the same commands on Windows x64, Windows ARM64 and Linux (core crates).
 
-Ada juga beberapa test yang butuh desktop Windows sungguhan (DWM dan GPU), jadi tidak bisa jalan di CI. Jalankan di PC pengembang:
+A few tests need a real Windows desktop (DWM and a GPU), so they cannot run in CI. Run them on a developer PC:
 
 ```powershell
 cargo test -p sd-win --test surfaces -- --ignored --test-threads=1
 ```
 
-| Test | Yang diperiksa |
+| Test | What it checks |
 |---|---|
-| `every_backdrop_mode_applies_and_draws` | keempat backdrop bisa dipasang dan teks bisa digambar tanpa error |
-| `surfaces_do_not_leak_handles_or_gdi_objects` | 25 siklus buat-pakai-hapus jendela + surface; jumlah handle kernel, objek GDI, dan objek USER harus tetap datar |
+| `every_backdrop_mode_applies_and_draws` | all four backdrops can be applied and text can be drawn without errors |
+| `surfaces_do_not_leak_handles_or_gdi_objects` | 25 create-use-destroy cycles of a window + surface; kernel handle, GDI object and USER object counts must stay flat |
 
-Test sensor yang memeriksa kebocoran handle (`counters_open_and_close_without_leaking_handles`, 1000 siklus query PDH) berjalan otomatis di CI Windows.
+The sensor test that checks for handle leaks (`counters_open_and_close_without_leaking_handles`, 1000 PDH query cycles) runs automatically in Windows CI.
 
-## ✅ Checklist manual Fase 6a
+## ✅ Manual checklist, Phase 6a
 
-Kotak yang dicentang sudah dipastikan berhasil di PC pengujian (dari laporan dan screenshot). Yang belum dicentang menunggu diuji.
+Ticked boxes have been confirmed on the test PC (from reports and screenshots). Unticked ones are waiting to be tested.
 
-### 6a.1 · Indikator baru dan logo
+The labels below are the English ones (Settings › General › **Language** › English). With Bahasa Indonesia selected, the same items carry the Indonesian labels listed in [TESTING.id.md](TESTING.id.md).
 
-- [ ] `sd-probe` menampilkan 14 indikator, termasuk "RAM used" (contoh: 5.5 GB) dan "GPU power" (NVIDIA, contoh: 85 W).
-- [x] Tampilan ringkas notch: baris RAM berbentuk "RAM 5.5 GB (62%)". (Sejak 6a.3 hanya dengan **Indikator di notch** menyala.)
-- [ ] Panel notch: baris Memori dan jaringan berisi RAM terpakai, Beban RAM, Unduh, Unggah; baris Daya berisi Total dan GPU.
-- [ ] Matikan "RAM terpakai" di panel: baris ringkas berubah menjadi "RAM 62%".
-- [x] Ikon tray tanpa bingkai, putih di taskbar gelap dan gelap di taskbar terang; berganti saat tema Windows diganti.
-- [ ] Jendela pengaturan: blurnya kuat, logo ada di atas nomor versi, tidak ada pilihan Mode sentuh lagi.
-- [x] Ikon aplikasi di bar tetap gambar aslinya setelah mengganti pengaturan apa pun. Kalau masih ada huruf, log berisi baris `no icon for app` dengan nama aplikasinya.
-- [x] Tombol Start berada di tengah bersama ikon aplikasi (perataan Tengah) dan di kiri (perataan Kiri).
-- [x] Notch menempel ke tepi atas layar dan bar ke tepi bawah, tanpa celah. Dorong kursor mentok ke atas di tengah layar: notch terbuka. Dorong mentok ke bawah: kursor berada di atas bar.
-- [ ] Posisi bar Atas: bar menempel ke tepi atas, notch menggantung tepat di bawahnya.
+### 6a.1 · New indicators and logo
 
-### 6a.2 · Area tray
+- [ ] `sd-probe` shows 14 indicators, including "RAM used" (example: 5.5 GB) and "GPU power" (NVIDIA, example: 85 W).
+- [x] Compact notch view: the RAM row reads "RAM 5.5 GB (62%)". (Since 6a.3 only with **Indicators in the notch** on.)
+- [ ] Notch panel: the Memory and network row holds RAM used, RAM load, Download, Upload; the Power row holds Total and GPU.
+- [ ] Turn "RAM used" off in the panel: the compact row changes to "RAM 62%".
+- [x] Tray icon without a frame, white on a dark taskbar and dark on a light taskbar; it switches when the Windows theme changes.
+- [ ] Settings window: strong blur, the logo above the version number, no Touch mode option any more.
+- [x] App icons on the bar keep their real image after changing any setting. If a letter still shows, the log has a `no icon for app` line with the app's name.
+- [x] The Start button sits in the middle together with the app icons (Center alignment) and on the left (Left alignment).
+- [x] The notch touches the top edge of the screen and the bar the bottom edge, with no gap. Push the pointer all the way up in the middle of the screen: the notch opens. Push all the way down: the pointer is over the bar.
+- [ ] Bar position Top: the bar touches the top edge, the notch hangs right below it.
 
-- [x] Ikon tray muncul di ujung kanan bar; yang di Windows di-set "tampil di taskbar" ada di bar, sisanya di balik panah ⌃.
-- [x] Klik panah: panel ikon tersembunyi terbuka di atas panah; klik lagi atau jauhkan kursor: panel tertutup.
-- [ ] Klik kiri ikon (misalnya Discord, Steam): aplikasinya terbuka seperti dari taskbar Windows. Klik ganda juga bekerja.
-- [ ] Klik kanan ikon: menu aplikasinya muncul dan bisa dipilih.
-- [x] Ikon Serenity Dock sendiri ada di area tray dan menu klik kanannya bekerja.
-- [ ] Tutup sebuah aplikasi tray (Keluar dari menunya): ikonnya hilang dari bar dalam beberapa detik.
-- [ ] Matikan **Tampilkan bar**: area tray hilang bersama bar dan tray Windows lengkap seperti biasa.
-- [ ] Keluar dari Serenity Dock: taskbar Windows kembali dengan semua ikon tray-nya.
-- [ ] Restart Explorer (Task Manager › Windows Explorer › Restart): dalam beberapa detik ikon tray muncul lagi di bar.
-- [ ] Task Manager: memori dan jumlah handle `serenitydock.exe` stabil setelah membuka dan menutup panel tray 20 kali.
-- [ ] Ikon tray yang sama dengan yang ada di taskbar Windows muncul semua (bandingkan setelah mematikan Tampilkan bar).
-- [ ] Ikon jaringan, volume, dan baterai (kalau ada) di ujung kanan bar; klik membuka Quick Settings. Ubah volume: ikonnya ikut berubah dalam dua detik.
-- [ ] Tekan tombol Windows dan klik tombol Start di bar berkali-kali: taskbar Windows tidak muncul (paling lama berkedip sekejap).
-- [x] Panah ikon tersembunyi berupa chevron tipis, menghadap ke atas saat tertutup dan ke bawah saat panel terbuka.
+### 6a.2 · Tray area
 
-### 6a.2 · Perbaikan setelah uji pertama
+- [x] Tray icons appear at the right end of the bar; those set in Windows to "show on the taskbar" are on the bar, the rest behind the ⌃ chevron.
+- [x] Click the chevron: the hidden icons panel opens above the chevron; click again or move the pointer away: the panel closes.
+- [ ] Left-click an icon (for example Discord, Steam): the app opens just like from the Windows taskbar. Double-click works too.
+- [ ] Right-click an icon: the app's menu appears and items can be chosen.
+- [x] Serenity Dock's own icon is in the tray area and its right-click menu works.
+- [ ] Close a tray app (Quit from its menu): its icon leaves the bar within a few seconds.
+- [ ] Turn off **Show bar**: the tray area goes away with the bar and the Windows tray is complete as usual.
+- [ ] Quit Serenity Dock: the Windows taskbar comes back with all its tray icons.
+- [ ] Restart Explorer (Task Manager › Windows Explorer › Restart): within a few seconds the tray icons appear on the bar again.
+- [ ] Task Manager: memory and handle count of `serenitydock.exe` stay stable after opening and closing the tray panel 20 times.
+- [ ] Every tray icon that is on the Windows taskbar shows up (compare after turning off Show bar).
+- [ ] Network, volume and battery icons (if any) at the right end of the bar; a click opens Quick Settings. Change the volume: the icon follows within two seconds.
+- [ ] Press the Windows key and click the Start button on the bar many times: the Windows taskbar does not appear (at most a brief flash).
+- [x] The hidden icons chevron is a thin chevron, pointing up while closed and down while the panel is open.
 
-- [ ] Klik kiri ikon Windows Security: aplikasinya terbuka. Klik kanan: menunya muncul.
-- [ ] Buka panel panah lalu klik di desktop atau jendela lain: panel menutup.
-- [ ] Ikon jaringan menunjukkan Wi-Fi atau kabel saat online, dan berubah saat kabel dicabut atau Wi-Fi dimatikan (dalam 2 detik).
-- [ ] Buka Start, lalu klik aplikasi yang sedang berjalan di dock: Start menutup dan aplikasinya ada di depan dengan fokus.
-- [ ] Maksimalkan beberapa jendela; semuanya berhenti tepat di tepi atas dock.
-- [ ] Buka Start, Search (Win+S), Task View (Win+Tab), dan Win+D: dock tetap ada.
-- [ ] Jendela pengaturan: tombol minimize bekerja, tombolnya ada di dock, dan klik di dock membukanya lagi.
+### 6a.2 · Fixes after the first test
 
-### 6a.2 · Perbaikan kedua: blur, panel tray, area layar, pengaturan
+- [ ] Left-click the Windows Security icon: the app opens. Right-click: its menu appears.
+- [ ] Open the chevron panel, then click the desktop or another window: the panel closes.
+- [ ] The network icon shows Wi-Fi or cable while online, and changes when the cable is pulled or Wi-Fi is turned off (within 2 seconds).
+- [ ] Open Start, then click a running app on the dock: Start closes and the app is in front with focus.
+- [ ] Maximize several windows; they all stop exactly at the top edge of the dock.
+- [ ] Open Start, Search (Win+S), Task View (Win+Tab) and Win+D: the dock stays.
+- [ ] Settings window: the minimize button works, its button is on the dock, and a click on the dock opens it again.
 
-**Panel tray**
-- [ ] Buka panel panah ⌃, klik kiri sebuah ikon di dalamnya: aplikasinya bereaksi dan panel **tetap terbuka**.
-- [ ] Klik kanan ikon di dalam panel: menu aplikasinya muncul dan panel **tetap terbuka** di bawahnya, juga saat kursor pindah ke menu. Pilih item menu atau klik di luar: menu dan panel tertutup.
-- [ ] Klik kanan ikon yang menunya lambat muncul (Medal, aplikasi Electron) dan yang tidak punya menu sama sekali: panel tetap terbuka. Kembali ke panel lalu keluar lagi: panel tertutup.
-- [ ] Gerakkan kursor keluar dari panel: panel langsung tertutup, tanpa jeda.
-- [ ] Panel terbuka, lalu klik kiri atau kanan di mana saja pada dock: panel langsung tertutup.
-- [ ] Panel terbuka, lalu klik kiri atau kanan di desktop kosong: panel tertutup seketika (tidak lagi menunggu kursor digerakkan).
-- [ ] Klik kiri ikon Cryptomator (dan aplikasi Java lain): jendelanya muncul ke depan.
+### 6a.2 · Second fixes: blur, tray panel, screen area, settings
+
+**Tray panel**
+- [ ] Open the ⌃ chevron panel, left-click an icon inside it: the app reacts and the panel **stays open**.
+- [ ] Right-click an icon inside the panel: the app's menu appears and the panel **stays open** below it, also while the pointer moves onto the menu. Choose a menu item or click outside: menu and panel close.
+- [ ] Right-click an icon whose menu is slow to appear (Medal, Electron apps) and one with no menu at all: the panel stays open. Go back to the panel and leave again: the panel closes.
+- [ ] Move the pointer out of the panel: the panel closes right away, with no delay.
+- [ ] Panel open, then left- or right-click anywhere on the dock: the panel closes right away.
+- [ ] Panel open, then left- or right-click on the empty desktop: the panel closes instantly (no longer waiting for the pointer to move).
+- [ ] Left-click the Cryptomator icon (and other Java apps): its window comes to the front.
 
 **Blur**
-- [ ] Jendela pengaturan, panel tray, dan menu klik kanan memakai blur; tulisan tetap jelas dibaca di atas wallpaper ramai maupun jendela putih. (Diperkuat di perbaikan ketiga.)
+- [ ] The settings window, the tray panel and the right-click menus use blur; text stays easy to read over a busy wallpaper as well as a white window. (Strengthened in the third fixes.)
 
-**Menu klik kanan**
-- [x] Klik kanan area kosong dock: menu muncul tanpa Keluar. (Isinya diubah lagi di perbaikan ketiga.)
-- [ ] Klik kanan ikon aplikasi: Buka jendela baru, Sematkan atau Lepas, Tutup jendela. Tidak ada Keluar.
-- [ ] Klik kanan ikon Serenity Dock di area tray: Pengaturan, Mulai bersama Windows, Keluar dari Serenity Dock. Ini satu-satunya tempat keluar.
-- [ ] Menu tertutup saat memilih item, saat klik di luar menu, dan saat kursor keluar dari menu.
+**Right-click menus**
+- [x] Right-click an empty part of the dock: a menu appears without Quit. (Its contents changed again in the third fixes.)
+- [ ] Right-click an app icon: Open new window, Pin or Unpin, Close window. No Quit.
+- [ ] Right-click the Serenity Dock icon in the tray area: Settings, Start with Windows, Quit Serenity Dock. This is the only place to quit.
+- [ ] The menu closes when an item is chosen, on a click outside the menu, and when the pointer leaves the menu.
 
-**Area layar dan Start**
-- [ ] Maximize jendela yang belum pernah di-maximize: tepi bawahnya langsung tepat di garis atas dock, tanpa ruang kosong.
-- [ ] Restore lalu maximize lagi beberapa kali: tidak pernah masuk ke belakang dock.
-- [ ] Tekan tombol Windows atau klik tombol Start di dock: menu Start muncul tepat di atas garis dock.
-- [ ] Quick Settings (klik ikon jaringan) dan Notification Center juga muncul di atas garis dock.
-- [ ] Tinggi dock sama dengan tinggi taskbar Windows sebelumnya (48 px pada skala 100%).
-- [ ] Posisi bar Atas: taskbar Windows tetap tersembunyi, jendela maximize berhenti di bawah dock atas.
-- [ ] Matikan "Tampilkan bar": taskbar Windows muncul lagi dengan setelan aslinya.
-- [ ] Keluar dari menu tray: taskbar Windows kembali seperti semula, termasuk setelan sembunyi otomatis kalau tadinya aktif.
+**Screen area and Start**
+- [ ] Maximize a window that has never been maximized: its bottom edge lands exactly on the top line of the dock, with no empty space.
+- [ ] Restore and maximize again several times: it never goes behind the dock.
+- [ ] Press the Windows key or click the Start button on the dock: the Start menu appears right above the dock line.
+- [ ] Quick Settings (click the network icon) and the Notification Center also appear above the dock line.
+- [ ] The dock's height equals the previous height of the Windows taskbar (48 px at 100% scale).
+- [ ] Bar position Top: the Windows taskbar stays hidden, maximized windows stop below the top dock.
+- [ ] Turn off "Show bar": the Windows taskbar comes back with its original settings.
+- [ ] Quit from the tray menu: the Windows taskbar returns to how it was, including auto-hide if it was on before.
 
-**Pengaturan**
-- [ ] Jendela lebih ringkas (sekitar 660 × 440 pada skala 100%).
-- [ ] Opasitas, Blur, dan Sudut berupa slider: klik di mana saja pada garisnya melompat ke situ, geser kiri-kanan mengubah nilai dan bar langsung ikut berubah.
-- [ ] Geser slider sampai keluar jendela: nilai berhenti di batas 0 atau maksimal, tidak macet.
-- [ ] Halaman Taskbar hanya berisi Tampilkan bar, Posisi, dan Perataan ikon.
-- [ ] Task Manager: memori dan handle `serenitydock.exe` stabil setelah membuka dan menutup menu klik kanan 20 kali.
+**Settings**
+- [ ] The window is more compact (about 660 × 440 at 100% scale).
+- [ ] Opacity, Blur and Corners are sliders: a click anywhere on the track jumps there, dragging left and right changes the value and the bar follows right away.
+- [ ] Drag a slider past the window's edge: the value stops at 0 or the maximum, it does not get stuck.
+- [ ] The Taskbar page holds only Show bar, Position and Icon alignment.
+- [ ] Task Manager: memory and handles of `serenitydock.exe` stay stable after opening and closing the right-click menu 20 times.
 
-### 6a.2 · Perbaikan ketiga: kaca buram, ikon sistem, garis dock
+### 6a.2 · Third fixes: frosted glass, system icons, dock line
 
-**Kaca buram (frosted glass) buatan sendiri**
-- [ ] Menu klik kanan dock dan panel tray terlihat seperti menu klik kanan desktop Windows 11: warna wallpaper dan jendela di belakangnya tembus dan buram (bukan hitam pekat), sudut membulat, tulisan tetap jelas.
-- [ ] Jendela pengaturan memakai kaca yang sama, sedikit lebih pekat agar tulisan kecil tetap terbaca.
-- [ ] Transparency effects Windows dimatikan: menu dan panel menjadi solid, tidak error.
+**Our own frosted glass**
+- [ ] The dock's right-click menu and the tray panel look like the Windows 11 desktop right-click menu: the colours of the wallpaper and the windows behind show through, blurred (not solid black), rounded corners, text stays clear.
+- [ ] The settings window uses the same glass, slightly denser so small text stays readable.
+- [ ] Windows Transparency effects turned off: menus and panel become solid, no errors.
 
-**Menu**
-- [ ] Klik kanan area kosong dock: hanya Task Manager dan Tampilkan desktop.
-- [ ] Klik kanan notch: tidak terjadi apa-apa, dan menu klik kanan desktop tidak lagi tertimpa menu Serenity Dock.
-- [ ] Pengaturan dan Keluar hanya ada di menu ikon Serenity Dock di area tray.
+**Menus**
+- [ ] Right-click an empty part of the dock: only Task Manager and Show desktop.
+- [ ] Right-click the notch: nothing happens, and the desktop's right-click menu is no longer covered by a Serenity Dock menu.
+- [ ] Settings and Quit are only in the Serenity Dock icon's menu in the tray area.
 
-**Panel tray**
-- [ ] Ikon volume Windows tidak ada lagi di panel (sudah ada di ujung kanan bar).
-- [ ] Saat mikrofon dipakai (misalnya rekam suara), ikon mikrofon muncul di bar, di luar panel, seukuran ikon jaringan dan volume di sebelahnya, dan hilang saat mikrofon berhenti dipakai.
-- [ ] Ikon di panel berukuran 16 px seperti Windows, tersusun dalam grid hampir persegi (contoh: 13 ikon menjadi 4 kolom), rapat dan sejajar.
-- [ ] Kalau ada ikon sistem lain yang masih salah tempat: log berisi baris `tray icon added` dengan `id` dan `exe` ikon itu.
+**Tray panel**
+- [ ] The Windows volume icon is no longer in the panel (it is already at the right end of the bar).
+- [ ] While the microphone is in use (for example recording audio), a microphone icon appears on the bar, outside the panel, the same size as the network and volume icons next to it, and goes away when the microphone is no longer in use.
+- [ ] Icons in the panel are 16 px like in Windows, laid out in a nearly square grid (example: 13 icons become 4 columns), tight and aligned.
+- [ ] If some other system icon is still in the wrong place: the log has a `tray icon added` line with that icon's `id` and `exe`.
 
-**Garis dock**
-- [ ] Dock selebar layar dengan sudut siku, seperti taskbar Windows.
-- [ ] Maximize jendela: garis bawah jendela dan garis atas dock bertemu tepat, tanpa celah dan tanpa saling menimpa (perbesar screenshot untuk memastikan).
-- [ ] Ganti skala tampilan (100% ke 125%) lalu maximize lagi: tetap tepat.
-- [ ] Ganti "Show smaller taskbar buttons" antara Always dan Never sambil ada jendela maximize: jendela dan dock pindah bersama, garisnya tetap bertemu tepat di kedua mode.
-- [ ] Log berisi baris `dock placed`; nilai `dock` dimulai tepat di bawah `work_area` (y dock = y + tinggi work area).
+**Dock line**
+- [ ] The dock spans the full screen width with square corners, like the Windows taskbar.
+- [ ] Maximize a window: the window's bottom line and the dock's top line meet exactly, with no gap and no overlap (zoom into a screenshot to be sure).
+- [ ] Change the display scale (100% to 125%) and maximize again: still exact.
+- [ ] Switch "Show smaller taskbar buttons" between Always and Never while a window is maximized: window and dock move together, and the lines still meet exactly in both modes.
+- [ ] The log has a `dock placed` line; the `dock` value starts right below `work_area` (dock y = y + work area height).
 
-**Posisi dan urutan ikon dock**
-- [ ] Tombol Start dan ikon aplikasi pas di tengah layar (dihitung dari seluruh lebar dock, tidak terpengaruh lebar area tray).
-- [ ] Buka aplikasi baru: ikonnya muncul paling kanan, dan seluruh kelompok bergeser sedikit agar tetap pas di tengah. Tutup aplikasi: kelompok kembali ke tengah.
-- [ ] Seret ikon aplikasi ke kiri atau kanan: ikon lain bergeser memberi tempat; lepaskan, urutan baru tetap. Klik biasa tanpa menyeret tetap membuka/mengaktifkan aplikasi.
-- [ ] Tombol Start tidak bisa diseret dan selalu paling kiri dalam kelompok.
-- [ ] Urutan aplikasi tersemat yang diseret tersimpan di `config.toml` dan tetap sama setelah Serenity Dock dijalankan ulang.
-- [ ] Banyak aplikasi terbuka sampai hampir menyentuh tray: kelompok bergeser ke kiri secukupnya, tidak menimpa tray.
+**Dock icon position and order**
+- [ ] The Start button and the app icons sit exactly in the middle of the screen (measured over the full dock width, not affected by the width of the tray area).
+- [ ] Open a new app: its icon appears on the far right, and the whole group shifts a little to stay centred. Close an app: the group recentres.
+- [ ] Drag an app icon left or right: the other icons move aside; let go, and the new order stays. A plain click without dragging still opens/activates the app.
+- [ ] The Start button cannot be dragged and is always leftmost in the group.
+- [ ] The dragged order of pinned apps is saved in `config.toml` and stays the same after Serenity Dock restarts.
+- [ ] Many apps open until they almost touch the tray: the group moves left just enough and does not cover the tray.
 
-**Ukuran mengikuti Windows** (Settings › Personalization › Taskbar › Taskbar behaviors › Show smaller taskbar buttons)
-- [ ] **Never**: ikon aplikasi di dock 24 px dalam tombol 40 px; sel panel tray 32 px.
-- [ ] **Always**: dalam 2 detik ikon aplikasi mengecil (16 px dalam tombol 32 px), sel bar dan panel tray ikut lebih rapat. Tinggi dock dan batas jendela maximize tetap sama, seperti taskbar Windows 11.
-- [ ] **When taskbar is full**: ikon normal; buka banyak aplikasi sampai dock penuh, ikon otomatis mengecil, lalu kembali normal setelah beberapa ditutup.
-- [ ] Windows versi lama dengan setelan Small/Medium/Large (`TaskbarSi`): dock dan batas jendela maximize ikut 32, 48, atau 72 px.
+**Sizes follow Windows** (Settings › Personalization › Taskbar › Taskbar behaviors › Show smaller taskbar buttons)
+- [ ] **Never**: app icons on the dock are 24 px in a 40 px button; tray panel cells are 32 px.
+- [ ] **Always**: within 2 seconds the app icons shrink (16 px in a 32 px button), and the bar and tray panel cells get tighter too. The dock's height and the maximized window boundary stay the same, as on the Windows 11 taskbar.
+- [ ] **When taskbar is full**: normal icons; open many apps until the dock is full, the icons shrink by themselves, then return to normal after a few are closed.
+- [ ] Older Windows versions with the Small/Medium/Large setting (`TaskbarSi`): the dock and the maximized window boundary follow at 32, 48 or 72 px.
 
-### Audit tray, taskbar, fokus, dan admin
+### Tray, taskbar, focus and admin audit
 
-Siapkan satu aplikasi biasa (misalnya Notepad) dan satu aplikasi **Run as administrator** (misalnya Command Prompt: klik kanan › Run as administrator). Log ada di `%LOCALAPPDATA%\SerenityDock\logs\`.
+Prepare one ordinary app (for example Notepad) and one app run with **Run as administrator** (for example Command Prompt: right-click › Run as administrator). Logs are in `%LOCALAPPDATA%\SerenityDock\logs\`.
 
-**Aplikasi admin dan Start**
-- [ ] Klik jendela Command Prompt admin sampai aktif, lalu klik tombol Start di dock: Start terbuka.
-- [ ] Masih dengan admin aktif, tekan tombol Windows di keyboard: Start terbuka. (Kalau tidak, catat; tombol fisik ditangani Windows sendiri, bukan oleh SerenityDock.)
-- [ ] Admin aktif, klik ikon Notepad di dock: Notepad maju ke depan dengan fokus.
-- [ ] Admin aktif, klik kanan area kosong dock › Tampilkan desktop: desktop tampil.
-- [ ] Setelah semua langkah di atas, tombol Windows dan Alt tidak terasa tertahan (ketik biasa di Notepad).
+**Admin apps and Start**
+- [x] Click the admin Command Prompt window until it is active, then click the Start button on the dock: Start opens.
+- [x] With the admin window still active, press the Windows key on the keyboard: Start opens. (If not, note it; the physical key is handled by Windows itself, not by SerenityDock.)
+- [ ] Admin window active, click the Notepad icon on the dock: Notepad comes to the front with focus.
+- [ ] Minimize the admin Command Prompt, then click its icon on the dock: the window comes back and is active (without Alt+Tab).
+- [ ] Minimize the admin Command Prompt, then right-click its icon › Restore: the window comes back.
+- [ ] Admin window active, right-click an empty part of the dock › Show desktop: the desktop shows.
+- [ ] After all of the steps above, the Windows and Alt keys do not feel stuck (type normally in Notepad).
 
-**Start terbuka lalu klik kanan dock**
-- [ ] Buka Start (tombol Windows), lalu klik kanan area kosong dock: Start menutup dan menu dock muncul, tidak tertutup Start.
-- [ ] Buka Start, lalu klik kanan ikon aplikasi di dock: Start menutup dan menu aplikasinya muncul.
+**Start open, then right-click the dock**
+- [ ] Open Start (Windows key), then right-click an empty part of the dock: Start closes and the dock menu appears, not covered by Start.
+- [ ] Open Start, then right-click an app icon on the dock: Start closes and the app's menu appears.
 
-**Menu klik kanan ikon aplikasi (seperti taskbar Windows)**
-- [ ] Aplikasi dengan satu jendela: nama aplikasi, Sematkan/Lepas dari taskbar, Pulihkan/Minimalkan/Maksimalkan (yang tidak berlaku tampil pudar), Tutup jendela.
-- [ ] Aplikasi dengan beberapa jendela (misalnya dua jendela Notepad): daftar judul jendela di atas; memilih salah satu membawa jendela itu ke depan; ada Tutup semua jendela.
-- [ ] Klik nama aplikasi di menu: jendela baru aplikasi itu terbuka.
+**App icon right-click menu (like the Windows taskbar)**
+- [ ] App with one window: the app's name, Pin to taskbar/Unpin from taskbar, Restore/Minimize/Maximize (the ones that do not apply are greyed out), Close window.
+- [ ] App with several windows (for example two Notepad windows): a list of window titles at the top; choosing one brings that window to the front; there is Close all windows.
+- [ ] Click the app's name in the menu: a new window of that app opens.
 
-**Ikon saat ukuran berubah**
-- [ ] Ganti "Show smaller taskbar buttons" Always ↔ Never lima kali berturut-turut: semua ikon tetap gambar aslinya, tidak ada huruf atau karakter aneh.
-- [ ] Ganti skala tampilan 100% ↔ 125%: ikon tetap benar.
-- [ ] Buka aplikasi berat (misalnya Photoshop atau game launcher): kalau ikonnya belum siap, dock menampilkan bentuk jendela polos sebentar, lalu berganti ke ikon asli dalam beberapa detik.
+**Icons when the size changes**
+- [ ] Switch "Show smaller taskbar buttons" Always ↔ Never five times in a row: every icon keeps its real image, no letters or odd characters.
+- [ ] Switch the display scale 100% ↔ 125%: icons stay correct.
+- [ ] Open a heavy app (for example Photoshop or a game launcher): if its icon is not ready yet, the dock briefly shows a plain window shape, then switches to the real icon within a few seconds.
 
-**Panel tray dari rekaman layar**
-- [ ] Buka panel, klik kanan ikon Serenity Dock di dalamnya: menu Serenity Dock muncul dan panel tetap terbuka. Pilih satu item: item itu dijalankan.
-- [ ] Klik kanan Medal, lalu gerakkan kursor bolak-balik antara panel dan menunya (menu menumpuk di atas panel): panel tetap terbuka sampai kamu klik di tempat lain.
-- [ ] Hal yang sama untuk Cryptomator (menu Java di bawah kursor) dan Claude.
-- [ ] Setelah menu aplikasi ditutup dengan Esc, panel masih terbuka; klik di desktop menutupnya.
-- [ ] Panel terbuka beberapa menit tanpa disentuh: ikon di dalamnya tidak hilang-muncul.
+**Tray panel, from the screen recording**
+- [ ] Open the panel, right-click the Serenity Dock icon inside it: the Serenity Dock menu appears and the panel stays open. Choose an item: that item runs.
+- [ ] Right-click Medal, then move the pointer back and forth between the panel and its menu (the menu overlaps the panel): the panel stays open until you click somewhere else.
+- [ ] The same for Cryptomator (a Java menu under the pointer) and Claude.
+- [ ] After the app's menu is closed with Esc, the panel is still open; a click on the desktop closes it.
+- [ ] Panel open for a few minutes without touching it: the icons inside do not flicker in and out.
 
 **Tray**
-- [ ] Bandingkan ikon tray dengan taskbar Windows (matikan Tampilkan bar sebentar): semua aplikasi yang ada di sana juga ada di SerenityDock, termasuk aplikasi yang sudah berjalan sebelum SerenityDock dibuka.
-- [ ] Urutan ikon di bar dan panel: aplikasi yang dibuka paling awal di kiri, yang paling baru di kanan. Buka dan tutup panel, ganti ukuran ikon, restart Explorer: urutan tetap sama.
-- [ ] Tekan tombol Windows beberapa kali, lalu buka aplikasi tray baru (misalnya Discord): ikonnya tetap muncul di SerenityDock (paling lambat sekitar 2 detik).
-- [ ] Hentikan paksa aplikasi tray lewat Task Manager: ikonnya hilang dalam sekitar 2 detik.
+- [ ] Compare the tray icons with the Windows taskbar (turn off Show bar for a moment): every app that is there is also in SerenityDock, including apps that were already running before SerenityDock started.
+- [ ] Icon order on the bar and in the panel: the app opened earliest on the left, the newest on the right. Open and close the panel, change the icon size, restart Explorer: the order stays the same.
+- [ ] Press the Windows key a few times, then open a new tray app (for example Discord): its icon still shows up in SerenityDock (within about 2 seconds at most).
+- [ ] Force-stop a tray app through Task Manager: its icon disappears within about 2 seconds.
 
-**Taskbar Windows tetap tersembunyi**
-- [ ] Kunci layar (Win+L) lalu masuk lagi: taskbar Windows tidak muncul (paling lama sekejap).
-- [ ] Cabut lalu pasang monitor kedua, atau ganti resolusi: taskbar Windows tidak muncul; kalau sempat muncul, log berisi `Windows taskbar was visible again; hidden` dan hilang dalam 2 detik.
-- [ ] Restart Explorer: taskbar Windows tetap tersembunyi, dock dan tray pulih.
+**The Windows taskbar stays hidden**
+- [x] Lock the screen (Win+L) and sign in again: the Windows taskbar does not appear (at most for a moment).
+- [ ] Unplug and plug in a second monitor, or change the resolution: the Windows taskbar does not appear; if it briefly does, the log has `Windows taskbar was visible again; hidden` and it goes away within 2 seconds.
+- [x] Restart Explorer: the Windows taskbar stays hidden, dock and tray recover.
 
-**Memori**
-- [ ] Task Manager › Details › kolom GDI objects dan Handles untuk `serenitydock.exe`: catat, lalu ganti ukuran ikon 20 kali dan buka-tutup panel tray 20 kali. Angkanya kembali ke kisaran awal, tidak terus naik.
+**Memory**
+- [ ] Task Manager › Details › the GDI objects and Handles columns for `serenitydock.exe`: note them, then change the icon size 20 times and open and close the tray panel 20 times. The numbers go back to the starting range and do not keep climbing.
 
-### Pembaruan dari zip
+### Updating from a zip
 
-- [ ] `powershell -ExecutionPolicy Bypass -File scripts\update-from-zip.ps1` menulis nama zip yang dipakai dan "Updated". Kalau zip tidak ada, skrip berhenti dengan pesan jelas tanpa mengubah repo.
+- [ ] `powershell -ExecutionPolicy Bypass -File scripts\update-from-zip.ps1` prints the name of the zip it used and "Updated". If there is no zip, the script stops with a clear message without touching the repo.
 
-### Notch tanpa indikator (bawaan)
+### Notch without indicators (default)
 
-- [ ] Sorot notch: terbuka kecil berisi jam besar dan tanggal saja, tanpa baris sensor.
-- [ ] Klik notch: tidak membuka panel indikator.
-- [ ] Pengaturan › Notch › **Indikator di notch** dinyalakan: baris sensor dan panel kembali seperti sebelumnya.
+- [ ] Hover the notch: it opens small with only a large clock and the date, no sensor rows.
+- [ ] Click the notch: it does not open the indicator panel.
+- [ ] Settings › Notch › **Indicators in the notch** turned on: the sensor rows and the panel are back as before.
 
-### Drag file ke dock
+### Dragging files onto the dock
 
-- [ ] Seret file dari File Explorer ke ikon aplikasi yang sedang terbuka dan tahan sebentar: jendela aplikasinya maju ke depan, lalu file bisa dijatuhkan ke dalamnya.
-- [ ] Jatuhkan file ke ikon aplikasi tersemat (misalnya Notepad, VS Code, Photoshop): file terbuka di aplikasi itu. Beberapa file sekaligus juga bekerja.
-- [ ] Saat menyeret di atas ikon, kursor menunjukkan tanda salin; di atas area kosong dock atau ikon aplikasi Store, tanda tidak boleh.
-- [ ] Task Manager: memori dan handle stabil setelah 20 kali menyeret file ke dock.
+- [ ] Drag a file from File Explorer onto the icon of an open app and hold for a moment: the app's window comes to the front, and the file can then be dropped into it.
+- [ ] Drop a file onto a pinned app icon (for example Notepad, VS Code, Photoshop): the file opens in that app. Several files at once work too.
+- [ ] While dragging over an icon, the cursor shows the copy sign; over an empty part of the dock or a Store app icon, the not-allowed sign.
+- [ ] Task Manager: memory and handles stay stable after dragging files onto the dock 20 times.
 
-### 6a.3 · Mode mini
+### 6a.3 · Mini mode
 
-- [ ] Klik kanan ikon Serenity Dock di tray › **Mode mini**: tabel kecil muncul di kanan atas layar, berlatar kaca buram.
-- [ ] Tata letak: baris judul kolom (BEBAN, SUHU, CLOCK, KIPAS, DAYA) di atas baris CPU dan GPU; garis pemisah; lalu judul RAM, BEBAN RAM, UNDUH, UNGGAH, DAYA TOTAL di atas baris SISTEM. Semua kolom sama lebar, angka tepat di tengah kolomnya, garis tipis di antara kolom.
-- [ ] Warna beban dan suhu: hijau sampai 60, mulai menguning menuju 70, oranye menuju 75–80, merah dari 80 ke atas. Clock, kipas, jaringan, dan daya berwarna teks biasa.
-- [ ] Nilai diperbarui setiap interval sensor, juga saat notch tertutup.
-- [ ] Seret jendela mini ke monitor kedua (dan ketiga, kalau ada) lalu lepaskan: jendela pindah dan tetap di sana. Jalankan ulang: muncul di monitor itu.
-- [ ] Monitor dengan skala berbeda (misalnya 100% dan 150%): setelah dilepas di sana, ukuran dan teks mengikuti skala monitor itu dan tetap tajam.
-- [ ] Seret jendela mini ke tempat lain dan lepaskan; jalankan ulang Serenity Dock: jendela muncul di tempat terakhir.
-- [ ] Seret sampai sebagian keluar layar lalu lepaskan: jendela kembali masuk penuh ke layar.
-- [ ] Klik jendela mini atau jendela lain: fokus tidak berpindah ke jendela mini.
-- [ ] Klik kanan jendela mini: menu **Selalu di atas** dan **Tutup mode mini**. Matikan Selalu di atas: jendela lain bisa menutupinya. Nyalakan lagi: kembali di atas.
-- [ ] Pengaturan › Sensor: toggle **Mode mini** dan **Mode mini selalu di atas** bekerja dan tersimpan di `config.toml` (`[mini]`).
-- [ ] Mode mini mati dan notch tertutup: CPU `serenitydock.exe` kembali 0% (sensor berhenti membaca).
-- [ ] Ganti skala tampilan: jendela mini ikut menyesuaikan ukuran dan tetap tajam.
-- [ ] Task Manager: memori dan handle stabil setelah menyalakan dan mematikan mode mini 20 kali.
+- [ ] Right-click the Serenity Dock tray icon › **Mini mode**: a small table appears at the top right of the screen, on a frosted-glass background.
+- [ ] Layout: a row of column headers (LOAD, TEMP, CLOCK, FAN, POWER) above the CPU and GPU rows; a separator line; then the headers RAM, RAM LOAD, DOWN, UP, TOTAL POWER above the SYSTEM row. All columns are equally wide, numbers exactly centred in their column, thin lines between columns.
+- [ ] Load and temperature colours: green up to 60, turning yellow towards 70, orange towards 75–80, red from 80 up. Clock, fan, network and power use the normal text colour.
+- [ ] Values update every sensor interval, also while the notch is closed.
+- [ ] Drag the mini window to a second monitor (and a third, if there is one) and let go: the window moves and stays there. Restart: it appears on that monitor.
+- [ ] Monitors with different scales (for example 100% and 150%): after being dropped there, size and text follow that monitor's scale and stay sharp.
+- [ ] Drag the mini window somewhere else and let go; restart Serenity Dock: the window appears at its last place.
+- [ ] Drag it partly off screen and let go: the window moves back fully onto the screen.
+- [ ] Click the mini window or another window: focus does not move to the mini window.
+- [ ] Right-click the mini window: the menu **Always on top** and **Close mini mode**. Turn Always on top off: other windows can cover it. Turn it on again: back on top.
+- [ ] Settings › Sensors: the **Mini mode** and **Mini mode always on top** toggles work and are saved in `config.toml` (`[mini]`).
+- [ ] Mini mode off and the notch closed: CPU of `serenitydock.exe` goes back to 0% (sensors stop reading).
+- [ ] Change the display scale: the mini window adjusts its size and stays sharp.
+- [ ] Task Manager: memory and handles stay stable after turning mini mode on and off 20 times.
 
-### 6a.1 · Pengaturan, tray, autostart
+### Language and tooltips
 
-Jalankan `cargo run --release`.
+**Language**
+- [ ] Settings › General › **Language** › English: the window title, page names, labels, hints and options switch to English right away, without a restart.
+- [ ] After switching to English: the dock right-click menu, the app icon menu, the Serenity Dock tray icon menu, the mini mode menu, the mini mode column headers (LOAD, TEMP, FAN, POWER, RAM LOAD, DOWN, UP, TOTAL POWER, SYSTEM) and the notch (panel, "Reading sensors…", "Off") are all in English.
+- [ ] The date in the notch keeps following the Windows language.
+- [ ] `config.toml` has `language = "en"` under `[general]`; after Serenity Dock restarts, the language is still English. Back to Indonesian: `language = "id"`.
+- [ ] Set `language` to an unknown value: the app keeps running and the log records "config change ignored".
 
-**Ikon tray**
-- [x] Logo Serenity Dock muncul di area tray (mungkin di dalam panah ^).
-- [ ] Klik ikon: jendela pengaturan terbuka di tengah layar dan aktif.
-- [ ] Klik kanan ikon: menu Pengaturan, Mulai bersama Windows, Keluar dari Serenity Dock.
-- [ ] Restart Explorer (Task Manager › Windows Explorer › Restart): ikon tray muncul lagi.
+**Tooltips**
+- [ ] Rest the pointer for about half a second on an app's tray icon on the bar: a frosted-glass tooltip appears above the icon with that app's text (for example Discord's name and status). An app without text: its program name.
+- [ ] The same for icons inside the ⌃ chevron panel.
+- [ ] The ⌃ chevron: "Show hidden icons" while the panel is closed, "Hide icons" while it is open.
+- [ ] The network/volume/battery button: one line per item, for example "Network: Connected over Wi-Fi", "Volume: 40%" or "Muted", "Battery: 80% (charging)".
+- [ ] After switching the language back to Bahasa Indonesia, the chevron and system tooltips follow in Indonesian.
+- [ ] The tooltip goes away when the pointer moves on, on a left or right click, and when the panel closes. Near the screen edge, the tooltip is not cut off.
+- [ ] Bar position Top: the tooltip appears below the icon.
+- [ ] Task Manager: memory, handles and GDI objects of `serenitydock.exe` stay stable after showing a tooltip 50 times.
 
-**Jendela pengaturan**
-- [ ] Lima halaman di kiri; halaman aktif bergaris biru.
-- [ ] Jendela bisa digeser dari baris judul; tombol ✕ dan Esc menutupnya; Alt+F4 hanya menutup jendela ini, aplikasi tetap jalan.
-- [ ] Tampilan: ganti Tema, Latar, Opasitas, Sudut; bar dan notch langsung berubah.
-- [ ] Taskbar: Posisi Atas lalu Bawah; bar ikut berpindah.
-- [ ] Notch: matikan "Buka saat disorot"; notch hanya terbuka dengan klik.
-- [ ] Sensor: ganti Interval ke 2 dtk; grafik di panel bergerak lebih lambat.
-- [ ] Umum: "Buka" membuka `config.toml`.
-- [ ] Satu detik setelah perubahan, `config.toml` berisi nilai baru.
+### 6a.1 · Settings, tray, autostart
 
-**Mulai bersama Windows**
-- [ ] Nyalakan dari jendela pengaturan atau menu tray.
-- [ ] `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v SerenityDock` menampilkan path `serenitydock.exe`.
-- [ ] Matikan lagi: perintah yang sama menulis "unable to find".
+Run `cargo run --release`.
 
-## ✅ Checklist manual Fase 5
+**Tray icon**
+- [x] The Serenity Dock logo appears in the tray area (possibly inside the ^ chevron).
+- [ ] Click the icon: the settings window opens in the middle of the screen and is active.
+- [ ] Right-click the icon: the menu Settings, Start with Windows, Quit Serenity Dock.
+- [ ] Restart Explorer (Task Manager › Windows Explorer › Restart): the tray icon appears again.
 
-Jalankan `cargo run --release`.
+**Settings window**
+- [ ] Five pages on the left; the active page has a blue line. (Since the language setting, the General page holds Language, Start with Windows and Settings file.)
+- [ ] The window can be moved by its title row; the ✕ button and Esc close it; Alt+F4 closes only this window, the app keeps running.
+- [ ] Appearance: change Theme, Background, Opacity, Corners; bar and notch change right away.
+- [ ] Taskbar: Position Top, then Bottom; the bar moves along.
+- [ ] Notch: turn off "Open on hover"; the notch opens only with a click.
+- [ ] Sensors: change Read interval to 2 s; the graphs in the panel move more slowly.
+- [ ] General: "Open" opens `config.toml`.
+- [ ] One second after a change, `config.toml` holds the new value.
 
-**Tiga tingkat**
-- [x] Notch tertutup berbentuk pil berisi jam.
-- [x] Sorot notch: terbuka ke tampilan ringkas (jam, tanggal, baris CPU, GPU, RAM).
-- [x] Klik notch yang terbuka: melebar menjadi panel dengan empat baris (CPU, GPU, Memori dan jaringan, Daya).
-- [x] Animasi ringkas ke panel mulus, tulisan tidak saling tumpuk.
-- [x] Klik baris atas panel (jam): kembali ke tampilan ringkas.
-- [x] Jauhkan kursor dari notch: kembali menjadi pil.
+**Start with Windows**
+- [ ] Turn it on from the settings window or the tray menu.
+- [ ] `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v SerenityDock` shows the path of `serenitydock.exe`.
+- [ ] Turn it off again: the same command prints "unable to find".
 
-**Isi panel**
-- [x] Setiap kotak berisi nama, nilai, dan sakelar; nilai sama dengan `sd-probe`.
-- [x] Grafik di tiap kotak bertambah panjang setiap detik selama notch terbuka.
-- [x] Kipas CPU dan Daya diawali tanda ≈ (estimasi).
-- [x] Kotak yang disorot berubah warna.
+## ✅ Manual checklist, Phase 5
 
-**Sakelar**
-- [x] Klik kotak "Suhu" di baris CPU: sakelar mati, nilai menjadi "Mati", grafik hilang. Baris CPU di tampilan ringkas tidak lagi menampilkan suhu.
-- [x] Sekitar satu detik kemudian `config.toml` berisi `cpu_temp = false`.
-- [x] Klik lagi: menyala, nilai kembali.
-- [x] Matikan semua indikator: tampilan ringkas menulis "Semua indikator dimatikan. Klik untuk menyalakan."
-- [x] Keluar dari aplikasi tepat setelah menekan sakelar, lalu jalankan lagi: perubahan tetap tersimpan.
+Run `cargo run --release`.
 
-## ✅ Checklist manual Fase 4b
+**Three levels**
+- [x] The closed notch is a pill holding the clock.
+- [x] Hover the notch: it opens to the compact view (clock, date, CPU, GPU, RAM rows).
+- [x] Click the open notch: it widens into a panel with four rows (CPU, GPU, Memory and network, Power).
+- [x] The animation from compact to panel is smooth, text does not overlap.
+- [x] Click the top row of the panel (the clock): back to the compact view.
+- [x] Move the pointer away from the notch: back to the pill.
 
-Persiapan, sekali saja:
+**Panel contents**
+- [x] Every tile holds a name, a value and a switch; the values match `sd-probe`.
+- [x] The graph in each tile grows every second while the notch is open.
+- [x] CPU fan and Power start with a ≈ sign (estimate).
+- [x] The hovered tile changes colour.
+
+**Switches**
+- [x] Click the "Temp" tile in the CPU row: the switch turns off, the value becomes "Off", the graph goes away. The CPU row in the compact view no longer shows the temperature.
+- [x] About a second later `config.toml` has `cpu_temp = false`.
+- [x] Click again: it turns on, the value is back.
+- [x] Turn off every indicator: the compact view reads "All indicators are off. Click to turn them on."
+- [x] Quit the app right after pressing a switch, then start it again: the change was saved.
+
+## ✅ Manual checklist, Phase 4b
+
+Preparation, once:
 
 ```powershell
 winget install Microsoft.DotNet.SDK.8
@@ -285,109 +310,109 @@ cargo build --release --workspace
 target\release\serenitydock.exe --install-helper
 ```
 
-**Pemasangan**
-- [x] `dotnet test helper/SerenityDock.HwHelper.Tests` lulus.
-- [x] `--install-helper` memunculkan satu prompt UAC lalu menulis "Done".
-- [x] Task Scheduler › Task Scheduler Library › SerenityDock menampilkan task `HwHelper`.
+**Installation**
+- [x] `dotnet test helper/SerenityDock.HwHelper.Tests` passes.
+- [x] `--install-helper` shows one UAC prompt and then prints "Done".
+- [x] Task Scheduler › Task Scheduler Library › SerenityDock shows the `HwHelper` task.
 
-**Bacaan**
-- [x] `target\release\sd-probe.exe --samples 8`: suhu CPU kini bersumber `LibreHardwareMonitor`, bukan `ACPI zone`. (Helper butuh beberapa detik untuk menyala, karena itu 8 sampel.)
-- [x] Jalankan `target\release\serenitydock.exe` dan buka notch. Dalam sekitar 5 detik baris CPU menampilkan suhu CPU sungguhan; kipas CPU dan daya muncul kalau motherboard melaporkannya.
-- [x] Task Manager › Details: `SerenityDock.HwHelper.exe` berjalan saat notch dibuka.
-- [x] Tutup notch selama satu menit: CPU helper turun ke 0%.
-- [x] Keluar dari Serenity Dock: `SerenityDock.HwHelper.exe` ikut hilang dari Task Manager dalam beberapa detik.
+**Readings**
+- [x] `target\release\sd-probe.exe --samples 8`: CPU temperature now comes from `LibreHardwareMonitor`, not `ACPI zone`. (The helper needs a few seconds to start, hence 8 samples.)
+- [x] Run `target\release\serenitydock.exe` and open the notch. Within about 5 seconds the CPU row shows the real CPU temperature; CPU fan and power appear if the motherboard reports them.
+- [x] Task Manager › Details: `SerenityDock.HwHelper.exe` runs while the notch is open.
+- [x] Close the notch for a minute: the helper's CPU drops to 0%.
+- [x] Quit Serenity Dock: `SerenityDock.HwHelper.exe` also leaves Task Manager within a few seconds.
 
-**Kegagalan yang aman**
-- [x] `sensors.use_hardware_helper = false`, lalu restart aplikasi: helper tidak dijalankan, indikator Fase 4a tetap tampil.
-- [x] `--uninstall-helper`, lalu jalankan aplikasi dan buka notch: tidak ada error di layar; log mencatat sekali "hardware helper not installed".
-- [x] Hentikan paksa `SerenityDock.HwHelper.exe` lewat Task Manager saat notch terbuka: nilai dari helper hilang dalam beberapa detik, aplikasi tetap jalan, lalu helper dijalankan ulang otomatis.
+**Safe failure**
+- [x] `sensors.use_hardware_helper = false`, then restart the app: the helper is not started, the Phase 4a indicators still show.
+- [x] `--uninstall-helper`, then run the app and open the notch: no error on screen; the log records "hardware helper not installed" once.
+- [x] Force-stop `SerenityDock.HwHelper.exe` through Task Manager while the notch is open: the helper's values disappear within a few seconds, the app keeps running, and then the helper is started again automatically.
 
-## ✅ Checklist manual Fase 4a
+## ✅ Manual checklist, Phase 4a
 
 **sd-probe**
-- [x] `cargo run --release -p sd-probe` menampilkan tabel semua indikator. Kirim hasilnya: dari tabel itu terlihat sumber mana yang bekerja di PC Anda.
-- [x] Beban CPU, RAM, upload, dan download terisi (sumber sysinfo).
-- [x] Clock CPU terisi (sumber PDH).
-- [x] Dengan GPU NVIDIA: suhu, beban, dan clock GPU terisi (sumber NVML). RPM kipas terisi kalau driver 535 atau lebih baru dan kipasnya sedang berputar.
-- [ ] Tanpa GPU NVIDIA: beban GPU tetap terisi (sumber PDH); suhu, clock, dan kipas GPU kosong.
-- [ ] Laptop tanpa charger: Power terisi (sumber battery). Dengan charger: kosong.
+- [x] `cargo run --release -p sd-probe` shows a table of every indicator. Send the output: the table shows which sources work on your PC.
+- [x] CPU load, RAM, upload and download are filled (source sysinfo).
+- [x] CPU clock is filled (source PDH).
+- [x] With an NVIDIA GPU: GPU temperature, load and clock are filled (source NVML). Fan RPM is filled with driver 535 or newer while the fan is spinning.
+- [ ] Without an NVIDIA GPU: GPU load is still filled (source PDH); GPU temperature, clock and fan are empty.
+- [ ] Laptop without a charger: Power is filled (source battery). With a charger: empty.
 
 **Notch**
-- [x] Buka notch: setelah sekitar satu detik, dua baris indikator muncul di bawah tanggal dan diperbarui tiap detik.
-- [x] `[sensors.indicators]` dengan `cpu_load = false`: nilai CPU hilang dari notch.
-- [x] Semua indikator `false`: notch menulis "Semua indikator dimatikan".
-- [x] `sensors.interval_ms = 3000`: nilai berubah tiap tiga detik.
-- [x] Notch tertutup: Task Manager menunjukkan CPU `serenitydock.exe` kembali 0%.
+- [x] Open the notch: after about a second, two indicator rows appear below the date and update every second.
+- [x] `[sensors.indicators]` with `cpu_load = false`: the CPU value disappears from the notch.
+- [x] All indicators `false`: the notch reads "All indicators are off".
+- [x] `sensors.interval_ms = 3000`: values change every three seconds.
+- [x] Notch closed: Task Manager shows CPU of `serenitydock.exe` back at 0%.
 
-## ✅ Checklist manual Fase 3
+## ✅ Manual checklist, Phase 3
 
-Jalankan `cargo run --release`. Sebelum mulai, catat posisi ikon desktop dan setelan taskbar Windows Anda (Settings › Personalization › Taskbar).
+Run `cargo run --release`. Before starting, note the positions of your desktop icons and your Windows taskbar settings (Settings › Personalization › Taskbar).
 
-**Isi bar**
-- [x] Saat pertama kali dijalankan, aplikasi yang disematkan di taskbar Windows muncul di bar.
-- [x] Jendela yang sedang terbuka muncul dengan ikonnya; aplikasi yang sama dengan beberapa jendela hanya punya satu tombol.
-- [x] Aplikasi yang aktif punya latar sedikit lebih terang dan garis indikator yang lebih panjang.
-- [x] Membuka dan menutup aplikasi membuat tombol muncul dan hilang dalam waktu kurang dari setengah detik.
-- [x] Aplikasi UWP atau Store (Kalkulator, Pengaturan, Terminal) tampil dengan ikon yang benar.
+**Bar contents**
+- [x] On the first run, the apps pinned to the Windows taskbar appear on the bar.
+- [x] Open windows appear with their icons; one app with several windows has only one button.
+- [x] The active app has a slightly lighter background and a longer indicator line.
+- [x] Opening and closing apps makes buttons appear and disappear in less than half a second.
+- [x] UWP or Store apps (Calculator, Settings, Terminal) show with the right icon.
 
-**Klik**
-- [x] Klik aplikasi tersemat yang belum terbuka: aplikasinya terbuka.
-- [x] Klik aplikasi yang terbuka di belakang: jendelanya maju ke depan.
-- [x] Klik aplikasi yang sedang aktif: jendelanya diminimalkan. Klik lagi: muncul kembali.
-- [x] Aplikasi dengan dua jendela: klik berulang berpindah di antara keduanya.
-- [x] Klik tombol Start: menu Start terbuka. (Sejak 6a tombolnya di tengah bersama ikon aplikasi.)
-- [x] Klik kanan ikon: menu muncul. Coba "Sematkan ke bar", lalu "Lepas dari bar"; perubahan tersimpan di `config.toml`.
-- [x] Klik kanan area kosong bar: menu muncul; tidak ada yang langsung keluar. (Sejak 6a klik kanan notch tidak membuka menu.)
+**Clicks**
+- [x] Click a pinned app that is not open yet: the app opens.
+- [x] Click an app that is open in the background: its window comes to the front.
+- [x] Click the active app: its window is minimized. Click again: it comes back.
+- [x] App with two windows: repeated clicks switch between them.
+- [x] Click the Start button: the Start menu opens. (Since 6a the button is in the middle with the app icons.)
+- [x] Right-click an icon: a menu appears. Try "Pin to bar", then "Unpin from bar"; the change is saved in `config.toml`.
+- [x] Right-click an empty part of the bar: a menu appears; nothing quits straight away. (Since 6a a right-click on the notch opens no menu.)
 
-**Area layar**
-- [x] Maximize sebuah jendela: tepi bawahnya berhenti di atas bar, tidak tertutup.
+**Screen area**
+- [x] Maximize a window: its bottom edge stops above the bar, not covered.
 
-**Taskbar Windows** (sejak 6a.2 selalu disembunyikan selama bar tampil)
-- [x] Pilih Keluar dari menu ikon tray: taskbar Windows kembali seperti semula.
-- [x] Tekan Ctrl+Alt+Shift+R: aplikasi keluar dan taskbar kembali.
-- [x] Hentikan paksa lewat Task Manager. Taskbar tetap tersembunyi. Jalankan `serenitydock --restore-taskbar`: taskbar kembali. Ulangi, lalu jalankan `serenitydock` biasa: taskbar juga dipulihkan saat start.
-- [x] Restart Explorer (Task Manager › Windows Explorer › Restart): bar tetap di tempatnya dan mode taskbar dipasang ulang.
+**Windows taskbar** (since 6a.2 always hidden while the bar shows)
+- [x] Choose Quit from the tray icon menu: the Windows taskbar returns to how it was.
+- [x] Press Ctrl+Alt+Shift+R: the app quits and the taskbar comes back.
+- [x] Force-stop through Task Manager. The taskbar stays hidden. Run `serenitydock --restore-taskbar`: the taskbar comes back. Repeat, then run plain `serenitydock`: the taskbar is also restored at start.
+- [x] Restart Explorer (Task Manager › Windows Explorer › Restart): the bar stays in place and the taskbar mode is applied again.
 
-**Layar penuh**
-- [x] Video YouTube layar penuh (F11 atau tombol fullscreen) atau game: bar dan notch hilang, lalu muncul lagi saat keluar dari layar penuh.
+**Full screen**
+- [x] A full-screen YouTube video (F11 or the fullscreen button) or a game: bar and notch go away, then come back when leaving full screen.
 
-**Efisiensi**
-- [x] Saat diam, CPU `serenitydock.exe` tetap 0% di Task Manager.
+**Efficiency**
+- [x] While idle, CPU of `serenitydock.exe` stays at 0% in Task Manager.
 
-## ✅ Checklist manual Fase 2
+## ✅ Manual checklist, Phase 2
 
-Jalankan `cargo run --release`, lalu periksa satu per satu. Hal yang tidak sesuai harap dicatat beserta screenshot dan isi log (`serenitydock --paths` menunjukkan lokasinya).
+Run `cargo run --release`, then check one by one. Please note anything that does not match, with a screenshot and the log contents (`serenitydock --paths` shows where they are).
 
-**Tampilan dasar**
-- [x] Bar muncul di bawah dengan sudut membulat. (Sejak 6a bar menggantikan taskbar Windows.)
-- [x] Notch berbentuk pil muncul di tengah atas layar dan menampilkan jam.
-- [x] Klik pada bar atau notch tidak mencuri fokus dari jendela yang sedang aktif.
+**Basic look**
+- [x] The bar appears at the bottom with rounded corners. (Since 6a the bar replaces the Windows taskbar.)
+- [x] A pill-shaped notch appears at the top centre of the screen and shows the clock.
+- [x] Clicks on the bar or the notch do not steal focus from the active window.
 
 **Notch**
-- [x] Saat kursor diarahkan ke notch, notch melebar dengan sedikit pantulan dan menampilkan jam besar serta tanggal.
-- [x] Saat kursor keluar, notch kembali ke bentuk pil.
-- [ ] Di layar sentuh, tap membuka notch. (PC pengujian tidak punya layar sentuh.)
-- [x] Jam berganti tepat di pergantian menit.
+- [x] When the pointer goes over the notch, it widens with a slight bounce and shows a large clock and the date.
+- [x] When the pointer leaves, the notch goes back to the pill.
+- [ ] On a touch screen, a tap opens the notch. (The test PC has no touch screen.)
+- [x] The clock changes exactly at the turn of the minute.
 
-**Pengaturan langsung** (edit `config.toml` lalu simpan; perubahan diterapkan dalam ±1 detik)
-- [x] `backdrop = "mica"`, `"acrylic"`, `"glass"`, `"solid"`: masing-masing terlihat berbeda.
-- [x] `opacity = 0.2` lalu `1.0`: lapisan warna menipis lalu menebal.
-- [x] `backdrop = "glass"` dengan `blur = 0` lalu `blur = 100`: kekuatan blur berubah (khusus Windows 11).
-- [x] `corner_radius = 0` lalu `24`: sudut bar berubah.
-- [x] `theme = "light"` lalu `"dark"`.
-- [x] `[taskbar] edge = "top"`: bar pindah ke atas dan notch turun di bawahnya.
-- [x] Isi file dengan teks rusak: aplikasi tetap jalan dengan tampilan terakhir, dan log mencatat "config change ignored".
+**Live settings** (edit `config.toml` and save; changes apply within about 1 second)
+- [x] `backdrop = "mica"`, `"acrylic"`, `"glass"`, `"solid"`: each looks different.
+- [x] `opacity = 0.2` then `1.0`: the colour layer thins and then thickens.
+- [x] `backdrop = "glass"` with `blur = 0` then `blur = 100`: the blur strength changes (Windows 11 only).
+- [x] `corner_radius = 0` then `24`: the bar's corners change.
+- [x] `theme = "light"` then `"dark"`.
+- [x] `[taskbar] edge = "top"`: the bar moves to the top and the notch drops below it.
+- [x] Fill the file with broken text: the app keeps running with the last look, and the log records "config change ignored".
 
-**Sistem**
-- [x] Settings › Personalization › Colors › Transparency effects dimatikan: bar menjadi solid. Dinyalakan lagi: blur kembali.
-- [x] Mode Windows terang/gelap diganti (dengan `theme = "system"`): warna ikut berubah.
-- [x] Skala tampilan diubah dari 100% ke 150%: bar dan notch menyesuaikan ukuran dan tetap tajam.
-- [x] Menjalankan `serenitydock.exe` kedua kalinya: instance kedua langsung keluar.
-- Diganti di Fase 3 dan 6a: klik kanan bar membuka menu; keluar hanya dari menu ikon tray.
+**System**
+- [x] Settings › Personalization › Colors › Transparency effects turned off: the bar becomes solid. Turned on again: the blur is back.
+- [x] Windows light/dark mode switched (with `theme = "system"`): the colours follow.
+- [x] Display scale changed from 100% to 150%: bar and notch adjust their size and stay sharp.
+- [x] Running `serenitydock.exe` a second time: the second instance exits right away.
+- Replaced in Phase 3 and 6a: a right-click on the bar opens a menu; quitting is only from the tray icon menu.
 
-**Efisiensi**
-- [x] Saat diam (tidak ada hover), Task Manager menunjukkan CPU 0% untuk `serenitydock.exe`.
-- [x] Catat angka "Memory" di Task Manager saat diam.
+**Efficiency**
+- [x] While idle (no hover), Task Manager shows 0% CPU for `serenitydock.exe`.
+- [x] Note the "Memory" figure in Task Manager while idle.
 
-**Windows 10** (kalau tersedia)
-- [ ] Mode Mica/Acrylic/Glass jatuh ke acrylic DWM. Sudut tetap membulat walau tepinya tidak sehalus di Windows 11; ini memang batasan di Windows 10.
+**Windows 10** (if available)
+- [ ] Mica/Acrylic/Glass modes fall back to DWM acrylic. Corners stay rounded although the edge is not as smooth as on Windows 11; this is a limit of Windows 10.

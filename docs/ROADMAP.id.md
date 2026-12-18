@@ -8,7 +8,7 @@
 | 🚧 **Dikerjakan** | Sedang dibangun; langkah-langkahnya diuji satu per satu sebelum pull request |
 | ⏳ **Direncanakan** | Belum dimulai |
 
-Status sebuah fase diubah di dalam PR fase itu sendiri, dan PR baru di-merge setelah CI dan [checklist manual](TESTING.md) lolos. Jadi isi roadmap di `main` selalu sesuai dengan kode di `main`.
+Status sebuah fase diubah di dalam PR fase itu sendiri, dan PR baru di-merge setelah CI dan [checklist manual](TESTING.id.md) lolos. Jadi isi roadmap di `main` selalu sesuai dengan kode di `main`.
 
 | Fase | Isi | Status |
 |:--:|---|:--:|
@@ -24,7 +24,7 @@ Status sebuah fase diubah di dalam PR fase itu sendiri, dan PR baru di-merge set
 
 ## 🧱 0. Arsitektur: ✅ Selesai
 
-Stack Rust native, pembagian crate, model thread, dan desain sensor di [SENSORS.md](SENSORS.md).
+Stack Rust native, pembagian crate, dan model thread di [ARCHITECTURE.id.md](ARCHITECTURE.id.md); desain sensor di [SENSORS.id.md](SENSORS.id.md).
 
 ## 🧰 1. Fondasi: ✅ Selesai
 

@@ -18,6 +18,8 @@ mod settings_window;
 #[cfg(windows)]
 mod shell;
 #[cfg(windows)]
+mod tooltip_window;
+#[cfg(windows)]
 mod tray_area;
 
 use std::path::PathBuf;

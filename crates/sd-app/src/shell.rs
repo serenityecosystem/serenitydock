@@ -34,7 +34,9 @@ use sd_win::{OsResult, dwm, gfx, input, monitor, os, tasks, time};
 use crate::mini_window::MiniWindow;
 use crate::popup_menu::{Entry, PopupMenu};
 use crate::settings_window::SettingsWindow;
+use crate::tooltip_window::Tooltip;
 use crate::tray_area::{TrayArea, TrayHit};
+use sd_core::i18n as t;
 
 const TIMER_CLOCK: usize = 1;
 const TIMER_CONFIG: usize = 2;
@@ -88,6 +90,9 @@ const CMD_WINDOW_FIRST: u32 = 100;
 /// Most windows listed in a button's menu.
 const MENU_WINDOWS: usize = 10;
 const TIMER_MENU_AFTER_START: usize = 9;
+const TIMER_TOOLTIP: usize = 10;
+/// The pointer rests this long on a tray item before its tooltip shows.
+const TOOLTIP_DELAY_MS: u32 = 500;
 /// Time Start needs to close before our menu opens in its place.
 const MENU_AFTER_START_MS: u32 = 180;
 
@@ -128,6 +133,7 @@ struct Fonts {
     sensors: TextFormat,
     system_icons: TextFormat,
     menu: TextFormat,
+    tooltip: TextFormat,
     panel_clock: TextFormat,
     panel_date: TextFormat,
     panel_hint: TextFormat,
@@ -146,6 +152,7 @@ impl Fonts {
             sensors: text.format(s(12.5), 500, Align::Center)?,
             system_icons: text.icon_format(s(14.0))?,
             menu: text.format(s(13.0), 400, Align::Leading)?,
+            tooltip: text.format(s(12.0), 400, Align::Leading)?,
             panel_clock: text.format(s(24.0), 600, Align::Leading)?,
             panel_date: text.format(s(12.5), 500, Align::Trailing)?,
             panel_hint: text.format(s(11.0), 400, Align::Trailing)?,
@@ -167,6 +174,13 @@ struct Notch {
     /// panel is the stage, is it drawn: the spring's overshoot when opening
     /// the compact view must not flash the panel.
     panel_fading: bool,
+}
+
+/// A tray item that can have a tooltip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TipTarget {
+    Bar(TrayHit),
+    Panel(sd_core::tray::IconKey),
 }
 
 /// What a context menu was opened for.
@@ -238,6 +252,9 @@ struct Shell {
     drag_hover: Option<usize>,
     /// A right click waiting for Start to close.
     pending_right_click: Option<(i32, i32)>,
+    /// The tray item the pointer rests on, and its tooltip once shown.
+    tip_target: Option<TipTarget>,
+    tooltip: Option<Tooltip>,
     // Removed while the bar window (its owner) still exists.
     tray: Tray,
     snapshot: Snapshot,
@@ -390,6 +407,8 @@ impl Shell {
             _drop_target: drop_target,
             drag_hover: None,
             pending_right_click: None,
+            tip_target: None,
+            tooltip: None,
             tray,
             settings_win: None,
             mini: None,
@@ -503,6 +522,8 @@ impl Shell {
             win.draw(&self.settings);
         }
         self.sync_mini();
+        // A tooltip already up keeps its old language and look: take it down.
+        self.tip_hover(None);
         // Indicators switched off while the panel was open: back to the pill.
         if !self.settings.notch.indicators && self.notch.stage == Stage::Panel {
             self.set_stage(Stage::Pill);
@@ -676,6 +697,7 @@ impl Shell {
             self.settings.sensors.indicators.to_set(),
             &self.popup_look().1,
             dark,
+            self.settings.general.language,
         );
     }
 
@@ -725,14 +747,15 @@ impl Shell {
                 }
             }
             EventKind::RightClick { .. } => {
+                let lang = self.settings.general.language;
                 let entries = vec![
                     Entry::Check {
                         id: CMD_MINI_TOP,
-                        label: "Selalu di atas".into(),
+                        label: t::menu::ALWAYS_ON_TOP.get(lang).into(),
                         checked: self.settings.mini.always_on_top,
                     },
                     Entry::Separator,
-                    Entry::item(CMD_MINI, "Tutup mode mini", true),
+                    Entry::item(CMD_MINI, t::menu::CLOSE_MINI.get(lang), true),
                 ];
                 self.open_menu(MenuKind::Mini, entries, false);
             }
@@ -1256,6 +1279,7 @@ impl Shell {
     /// its windows (when several), the app itself, pin or unpin, the window
     /// commands (one window) and close.
     fn item_menu(&mut self, i: usize) {
+        let lang = self.settings.general.language;
         let Some(item) = self.tasks.items.get(i).cloned() else {
             return;
         };
@@ -1289,22 +1313,26 @@ impl Shell {
             item.launch.is_some(),
         ));
         if item.pin.is_some() {
-            entries.push(Entry::item(CMD_UNPIN, "Lepas dari taskbar", true));
+            entries.push(Entry::item(CMD_UNPIN, t::menu::UNPIN.get(lang), true));
         } else {
-            entries.push(Entry::item(CMD_PIN, "Sematkan ke taskbar", item.launch.is_some()));
+            entries.push(Entry::item(
+                CMD_PIN,
+                t::menu::PIN.get(lang),
+                item.launch.is_some(),
+            ));
         }
         if let [only] = item.windows[..] {
             let (min, max) = (tasks::is_minimized(only), tasks::is_maximized(only));
             entries.push(Entry::Separator);
-            entries.push(Entry::item(CMD_RESTORE, "Pulihkan", min || max));
-            entries.push(Entry::item(CMD_MINIMIZE, "Minimalkan", !min));
-            entries.push(Entry::item(CMD_MAXIMIZE, "Maksimalkan", !max));
+            entries.push(Entry::item(CMD_RESTORE, t::menu::RESTORE.get(lang), min || max));
+            entries.push(Entry::item(CMD_MINIMIZE, t::menu::MINIMIZE.get(lang), !min));
+            entries.push(Entry::item(CMD_MAXIMIZE, t::menu::MAXIMIZE.get(lang), !max));
         }
         if item.is_running() {
             let label = if item.windows.len() > 1 {
-                "Tutup semua jendela"
+                t::menu::CLOSE_ALL.get(lang)
             } else {
-                "Tutup jendela"
+                t::menu::CLOSE_WINDOW.get(lang)
             };
             if item.windows.len() == 1 {
                 entries.push(Entry::Separator);
@@ -1321,29 +1349,31 @@ impl Shell {
     /// Empty space on the bar: what the Windows taskbar offers. Settings
     /// and quit live on our tray icon, like other apps.
     fn general_menu(&mut self, above: bool) {
+        let lang = self.settings.general.language;
         let entries = vec![
-            Entry::item(CMD_TASKMGR, "Task Manager", true),
-            Entry::item(CMD_DESKTOP, "Tampilkan desktop", true),
+            Entry::item(CMD_TASKMGR, t::menu::TASK_MANAGER.get(lang), true),
+            Entry::item(CMD_DESKTOP, t::menu::SHOW_DESKTOP.get(lang), true),
         ];
         self.open_menu(MenuKind::General, entries, above);
     }
 
     /// Right click on our own tray icon.
     fn tray_menu(&mut self) {
+        let lang = self.settings.general.language;
         let entries = vec![
-            Entry::item(CMD_SETTINGS, "Pengaturan", true),
+            Entry::item(CMD_SETTINGS, t::menu::SETTINGS.get(lang), true),
             Entry::Check {
                 id: CMD_MINI,
-                label: "Mode mini".into(),
+                label: t::menu::MINI_MODE.get(lang).into(),
                 checked: self.settings.mini.enabled,
             },
             Entry::Check {
                 id: CMD_AUTOSTART,
-                label: "Mulai bersama Windows".into(),
+                label: t::menu::START_WITH_WINDOWS.get(lang).into(),
                 checked: self.settings.general.start_with_windows,
             },
             Entry::Separator,
-            Entry::item(CMD_QUIT, "Keluar dari Serenity Dock", true),
+            Entry::item(CMD_QUIT, t::menu::QUIT.get(lang), true),
         ];
         self.open_menu(MenuKind::Tray, entries, true);
     }
@@ -1357,7 +1387,77 @@ impl Shell {
         (resolved, style::Palette::new(dark, &look))
     }
 
+    // ---- tooltips -----------------------------------------------------------
+
+    /// The pointer now rests on `target` (or on nothing): restart the
+    /// tooltip delay, and take down a tooltip that no longer fits.
+    fn tip_hover(&mut self, target: Option<TipTarget>) {
+        if target == self.tip_target {
+            return;
+        }
+        self.tip_target = target;
+        self.tooltip = None;
+        self.bar.window.kill_timer(TIMER_TOOLTIP);
+        if target.is_some() {
+            self.bar.window.set_timer(TIMER_TOOLTIP, TOOLTIP_DELAY_MS);
+        }
+    }
+
+    /// The delay passed: show the tooltip for what the pointer rests on, in
+    /// the chosen language (an app's own text stays as the app wrote it).
+    fn show_tooltip(&mut self) {
+        self.bar.window.kill_timer(TIMER_TOOLTIP);
+        let lang = self.settings.general.language;
+        let bar = |r: Rect| Rect::new(self.bar_rect.x + r.x, self.bar_rect.y + r.y, r.w, r.h);
+        let Some((body, anchor)) = (match self.tip_target {
+            Some(TipTarget::Bar(TrayHit::Icon(key))) => self
+                .tray_area
+                .tip_text(key)
+                .zip(self.tray_area.button_rect(key).map(bar)),
+            Some(TipTarget::Bar(TrayHit::Chevron)) => {
+                let text = if self.tray_area.overflow_is_open() {
+                    t::tip::HIDE_HIDDEN
+                } else {
+                    t::tip::SHOW_HIDDEN
+                };
+                self.tray_area
+                    .chevron_rect()
+                    .map(|r| (text.get(lang).to_owned(), bar(r)))
+            }
+            Some(TipTarget::Bar(TrayHit::System)) => self
+                .tray_area
+                .system_rect()
+                .map(|r| (self.tray_area.system_tip(lang), bar(r))),
+            Some(TipTarget::Panel(key)) => self
+                .tray_area
+                .tip_text(key)
+                .zip(self.tray_area.overflow_cell_screen(key)),
+            None => None,
+        }) else {
+            return;
+        };
+        let (resolved, palette) = self.popup_look();
+        let above = self.settings.taskbar.edge == Edge::Bottom;
+        match Tooltip::show(
+            &self.comp,
+            &self.class,
+            &self.text,
+            &self.fonts.tooltip,
+            &body,
+            anchor,
+            self.monitor.bounds,
+            above,
+            self.monitor.scale(),
+            resolved,
+            &palette,
+        ) {
+            Ok(tip) => self.tooltip = Some(tip),
+            Err(e) => tracing::warn!(error = %e, "tooltip could not open"),
+        }
+    }
+
     fn open_menu(&mut self, kind: MenuKind, entries: Vec<Entry>, above: bool) {
+        self.tip_hover(None);
         // One menu at a time. The tray panel stays under a menu opened from
         // an icon in it (our own tray icon); menus of the dock replace it.
         self.menu = None;
@@ -1559,6 +1659,7 @@ impl Shell {
             EventKind::MouseMove { x, y } => {
                 self.tray_area.overflow_track_leave();
                 let key = self.tray_area.overflow_hit(x, y);
+                self.tip_hover(key.map(TipTarget::Panel));
                 if self.tray_area.overflow_hover(key) {
                     if let Some(k) = key
                         && let Some(anchor) = self.tray_area.overflow_anchor(k)
@@ -1572,6 +1673,7 @@ impl Shell {
             // click on one of its icons: then it stays, menu or no menu,
             // until a press lands anywhere else (the click watch).
             EventKind::MouseLeave => {
+                self.tip_hover(None);
                 if self.tray_area.overflow_left() {
                     self.close_overflow();
                 }
@@ -1579,6 +1681,7 @@ impl Shell {
             // Left and right click both leave the panel open: the app
             // reacts, or shows its menu next to the panel.
             EventKind::Click { x, y } | EventKind::RightClick { x, y } => {
+                self.tip_hover(None);
                 let right = matches!(kind, EventKind::RightClick { .. });
                 if let Some(key) = self.tray_area.overflow_hit(x, y)
                     && let Some(anchor) = self.tray_area.overflow_anchor(key)
@@ -1728,6 +1831,7 @@ impl Shell {
     }
 
     fn toggle_overflow(&mut self) {
+        self.tip_hover(None);
         if self.close_overflow() {
             return;
         }
@@ -1757,6 +1861,9 @@ impl Shell {
     fn close_overflow(&mut self) -> bool {
         let closed = self.tray_area.close_overflow();
         if closed {
+            if matches!(self.tip_target, Some(TipTarget::Panel(_))) {
+                self.tip_hover(None);
+            }
             self.draw_bar();
         }
         closed
@@ -1778,15 +1885,16 @@ impl Shell {
         let scale = self.monitor.scale();
         let collapsed_h = (self.metrics.notch_collapsed.1 * scale) as f32;
         let indicators = self.settings.notch.indicators;
+        let lang = self.settings.general.language;
         let compact_h = (self.stage_size(Stage::Compact).1 * scale) as f32;
         let panel_h = (self.metrics.notch_panel.1 * scale) as f32;
         let enabled = self.settings.sensors.indicators.to_set();
         let mut rows = sfmt::notch_rows(&self.snapshot, enabled);
         if rows.is_empty() && indicators {
             rows.push(if enabled.is_empty() {
-                "Semua indikator dimatikan. Klik untuk menyalakan.".into()
+                t::notch::ALL_OFF.get(lang).into()
             } else {
-                "Membaca sensor\u{2026}".into()
+                t::notch::READING.get(lang).into()
             });
         }
         let _ = self.notch.pane.surface.draw(|dc, (w, h)| {
@@ -1839,6 +1947,7 @@ impl Shell {
         let scale = self.monitor.scale() as f32;
         let layout = &self.notch.panel;
         let enabled = self.settings.sensors.indicators.to_set();
+        let lang = self.settings.general.language;
         let f = |r: Rect| [r.x as f32, r.y as f32, r.right() as f32, r.bottom() as f32];
 
         let hd = layout.header;
@@ -1853,7 +1962,7 @@ impl Shell {
         );
         text::draw(
             dc,
-            "Ketuk kotak untuk menyalakan atau mematikan",
+            t::notch::PANEL_HINT.get(lang),
             &fonts.panel_hint,
             f(Rect::new(hd.x, hd.y + half, hd.w, hd.h - half)),
             fade(p.text_dim, a * 0.8),
@@ -1862,7 +1971,7 @@ impl Shell {
         for row in &layout.rows {
             text::draw(
                 dc,
-                row.title,
+                row.title.get(lang),
                 &fonts.group,
                 f(row.title_rect),
                 fade(p.text_dim, a),
@@ -1893,7 +2002,7 @@ impl Shell {
                 let ink = if on { p.text } else { p.text_dim };
                 text::draw(
                     dc,
-                    sfmt::tile_label(id),
+                    sfmt::tile_label(id, lang),
                     &fonts.tile_label,
                     f(tile.label),
                     fade(p.text_dim, a),
@@ -1917,7 +2026,7 @@ impl Shell {
 
                 let reading = self.snapshot.get(id);
                 let value = if !on {
-                    "Mati".to_string()
+                    t::notch::OFF.get(lang).to_string()
                 } else {
                     let v = sfmt::value(id, reading.value);
                     // Estimates are marked so nobody mistakes them for a measurement.
@@ -2120,6 +2229,10 @@ impl Shell {
                 EventKind::MouseMove { x, y } if on_bar => {
                     self.bar.window.track_leave();
                     let hover = self.hit(x, y);
+                    self.tip_hover(match hover {
+                        Some(Hit::Tray(t)) => Some(TipTarget::Bar(t)),
+                        _ => None,
+                    });
                     if hover != self.tasks.hover {
                         self.tasks.hover = hover;
                         self.tray_area.hover = match hover {
@@ -2140,6 +2253,7 @@ impl Shell {
                 }
                 EventKind::MouseLeave if on_bar => {
                     self.bar.window.leave_delivered();
+                    self.tip_hover(None);
                     self.tray_area.hover = None;
                     if self.tasks.hover.take().is_some() {
                         self.draw_bar();
@@ -2148,7 +2262,10 @@ impl Shell {
                 // Each tap opens one step further; in the panel a tap on a
                 // tile toggles that indicator and the header steps back.
                 EventKind::Click { x, y } if on_notch => self.click_notch(x, y),
-                EventKind::MouseDown { x, y } if on_bar => self.press_bar(x, y),
+                EventKind::MouseDown { x, y } if on_bar => {
+                    self.tip_hover(None);
+                    self.press_bar(x, y);
+                }
                 EventKind::Click { x, y } if on_bar => {
                     if !self.end_drag() {
                         self.click_bar(x, y);
@@ -2158,6 +2275,7 @@ impl Shell {
                     self.end_drag();
                 }
                 EventKind::RightClick { x, y } if on_bar => {
+                    self.tip_hover(None);
                     self.menu = None;
                     self.close_overflow();
                     if tasks::shell_overlay_open() {
@@ -2172,6 +2290,7 @@ impl Shell {
                         self.right_click_bar(x, y);
                     }
                 }
+                EventKind::Timer(TIMER_TOOLTIP) => self.show_tooltip(),
                 EventKind::Timer(TIMER_MENU_AFTER_START) => {
                     self.bar.window.kill_timer(TIMER_MENU_AFTER_START);
                     if let Some((x, y)) = self.pending_right_click.take() {

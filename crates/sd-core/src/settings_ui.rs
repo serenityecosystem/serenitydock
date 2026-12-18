@@ -6,6 +6,7 @@
 
 use crate::config::{Alignment, Backdrop, Edge, Settings, Theme};
 use crate::geometry::{Rect, px};
+use crate::i18n::{Language, Tr, tr};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Page {
@@ -26,13 +27,13 @@ impl Page {
         Page::General,
     ];
 
-    pub const fn title(self) -> &'static str {
+    pub const fn title(self) -> Tr {
         match self {
-            Page::Appearance => "Tampilan",
-            Page::Taskbar => "Taskbar",
-            Page::Notch => "Notch",
-            Page::Sensors => "Sensor",
-            Page::General => "Umum",
+            Page::Appearance => tr("Tampilan", "Appearance"),
+            Page::Taskbar => tr("Taskbar", "Taskbar"),
+            Page::Notch => tr("Notch", "Notch"),
+            Page::Sensors => tr("Sensor", "Sensors"),
+            Page::General => tr("Umum", "General"),
         }
     }
 
@@ -60,7 +61,7 @@ pub enum Kind {
         set: fn(&mut Settings, bool),
     },
     Choice {
-        options: &'static [&'static str],
+        options: &'static [Tr],
         get: fn(&Settings) -> usize,
         set: fn(&mut Settings, usize),
     },
@@ -74,7 +75,7 @@ pub enum Kind {
         format: fn(f64) -> String,
     },
     Button {
-        label: &'static str,
+        label: Tr,
         action: Action,
     },
 }
@@ -85,16 +86,16 @@ impl std::fmt::Debug for Kind {
             Kind::Toggle { .. } => f.write_str("Toggle"),
             Kind::Choice { options, .. } => write!(f, "Choice{options:?}"),
             Kind::Slider { min, max, step, .. } => write!(f, "Slider({min}..{max} by {step})"),
-            Kind::Button { label, .. } => write!(f, "Button({label})"),
+            Kind::Button { label, .. } => write!(f, "Button({})", label.en),
         }
     }
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct Control {
-    pub label: &'static str,
+    pub label: Tr,
     /// One short line under the label; empty for none.
-    pub hint: &'static str,
+    pub hint: Tr,
     pub kind: Kind,
 }
 
@@ -112,10 +113,13 @@ impl Kind {
 
 const APPEARANCE: [Control; 5] = [
     Control {
-        label: "Tema",
-        hint: "Sistem mengikuti mode terang atau gelap Windows",
+        label: tr("Tema", "Theme"),
+        hint: tr(
+            "Sistem mengikuti mode terang atau gelap Windows",
+            "System follows Windows' light or dark mode",
+        ),
         kind: Kind::Choice {
-            options: &["Sistem", "Terang", "Gelap"],
+            options: &[tr("Sistem", "System"), tr("Terang", "Light"), tr("Gelap", "Dark")],
             get: |s| match s.appearance.theme {
                 Theme::System => 0,
                 Theme::Light => 1,
@@ -131,10 +135,15 @@ const APPEARANCE: [Control; 5] = [
         },
     },
     Control {
-        label: "Latar",
-        hint: "Mica butuh Windows 11",
+        label: tr("Latar", "Background"),
+        hint: tr("Mica butuh Windows 11", "Mica needs Windows 11"),
         kind: Kind::Choice {
-            options: &["Mica", "Acrylic", "Glass", "Solid"],
+            options: &[
+                tr("Mica", "Mica"),
+                tr("Acrylic", "Acrylic"),
+                tr("Glass", "Glass"),
+                tr("Solid", "Solid"),
+            ],
             get: |s| match s.appearance.backdrop {
                 Backdrop::Mica => 0,
                 Backdrop::Acrylic => 1,
@@ -152,8 +161,11 @@ const APPEARANCE: [Control; 5] = [
         },
     },
     Control {
-        label: "Opasitas",
-        hint: "Kepekatan warna di atas efek latar",
+        label: tr("Opasitas", "Opacity"),
+        hint: tr(
+            "Kepekatan warna di atas efek latar",
+            "How strong the colour is over the background effect",
+        ),
         kind: Kind::Slider {
             get: |s| s.appearance.opacity,
             set: |s, v| s.appearance.opacity = v,
@@ -164,8 +176,8 @@ const APPEARANCE: [Control; 5] = [
         },
     },
     Control {
-        label: "Blur",
-        hint: "Hanya untuk latar Glass",
+        label: tr("Blur", "Blur"),
+        hint: tr("Hanya untuk latar Glass", "Only for the Glass background"),
         kind: Kind::Slider {
             get: |s| s.appearance.blur,
             set: |s, v| s.appearance.blur = v,
@@ -176,8 +188,11 @@ const APPEARANCE: [Control; 5] = [
         },
     },
     Control {
-        label: "Sudut",
-        hint: "Kelengkungan sudut bar dan notch",
+        label: tr("Sudut", "Corners"),
+        hint: tr(
+            "Kelengkungan sudut bar dan notch",
+            "Roundness of the bar and notch corners",
+        ),
         kind: Kind::Slider {
             get: |s| s.appearance.corner_radius,
             set: |s, v| s.appearance.corner_radius = v,
@@ -191,27 +206,30 @@ const APPEARANCE: [Control; 5] = [
 
 const TASKBAR: [Control; 3] = [
     Control {
-        label: "Tampilkan bar",
-        hint: "Kalau dimatikan, taskbar Windows kembali seperti semula",
+        label: tr("Tampilkan bar", "Show bar"),
+        hint: tr(
+            "Kalau dimatikan, taskbar Windows kembali seperti semula",
+            "When off, the Windows taskbar comes back as it was",
+        ),
         kind: Kind::Toggle {
             get: |s| s.taskbar.enabled,
             set: |s, v| s.taskbar.enabled = v,
         },
     },
     Control {
-        label: "Posisi",
-        hint: "",
+        label: tr("Posisi", "Position"),
+        hint: tr("", ""),
         kind: Kind::Choice {
-            options: &["Bawah", "Atas"],
+            options: &[tr("Bawah", "Bottom"), tr("Atas", "Top")],
             get: |s| usize::from(s.taskbar.edge == Edge::Top),
             set: |s, i| s.taskbar.edge = if i == 1 { Edge::Top } else { Edge::Bottom },
         },
     },
     Control {
-        label: "Perataan ikon",
-        hint: "",
+        label: tr("Perataan ikon", "Icon alignment"),
+        hint: tr("", ""),
         kind: Kind::Choice {
-            options: &["Tengah", "Kiri"],
+            options: &[tr("Tengah", "Center"), tr("Kiri", "Left")],
             get: |s| usize::from(s.taskbar.alignment == Alignment::Start),
             set: |s, i| {
                 s.taskbar.alignment = if i == 1 {
@@ -226,24 +244,30 @@ const TASKBAR: [Control; 3] = [
 
 const NOTCH: [Control; 3] = [
     Control {
-        label: "Tampilkan notch",
-        hint: "",
+        label: tr("Tampilkan notch", "Show notch"),
+        hint: tr("", ""),
         kind: Kind::Toggle {
             get: |s| s.notch.enabled,
             set: |s, v| s.notch.enabled = v,
         },
     },
     Control {
-        label: "Buka saat disorot",
-        hint: "Kalau mati, notch dibuka dengan klik atau ketuk",
+        label: tr("Buka saat disorot", "Open on hover"),
+        hint: tr(
+            "Kalau mati, notch dibuka dengan klik atau ketuk",
+            "When off, the notch opens with a click or tap",
+        ),
         kind: Kind::Toggle {
             get: |s| s.notch.expand_on_hover,
             set: |s, v| s.notch.expand_on_hover = v,
         },
     },
     Control {
-        label: "Indikator di notch",
-        hint: "Bacaan sensor dan panel indikator; kini utamanya ada di mode mini",
+        label: tr("Indikator di notch", "Indicators in the notch"),
+        hint: tr(
+            "Bacaan sensor dan panel indikator; kini utamanya ada di mode mini",
+            "Sensor rows and the indicator panel; readings now live mainly in mini mode",
+        ),
         kind: Kind::Toggle {
             get: |s| s.notch.indicators,
             set: |s, v| s.notch.indicators = v,
@@ -256,10 +280,15 @@ const INTERVALS: [u32; 4] = [500, 1000, 2000, 5000];
 
 const SENSORS: [Control; 4] = [
     Control {
-        label: "Interval baca",
-        hint: "Seberapa sering sensor dibaca",
+        label: tr("Interval baca", "Read interval"),
+        hint: tr("Seberapa sering sensor dibaca", "How often sensors are read"),
         kind: Kind::Choice {
-            options: &["0,5 dtk", "1 dtk", "2 dtk", "5 dtk"],
+            options: &[
+                tr("0,5 dtk", "0.5 s"),
+                tr("1 dtk", "1 s"),
+                tr("2 dtk", "2 s"),
+                tr("5 dtk", "5 s"),
+            ],
             get: |s| {
                 let ms = s.sensors.interval_ms;
                 (0..INTERVALS.len())
@@ -270,24 +299,33 @@ const SENSORS: [Control; 4] = [
         },
     },
     Control {
-        label: "Helper perangkat keras",
-        hint: "Suhu CPU, kipas, dan daya. Berlaku setelah dijalankan ulang",
+        label: tr("Helper perangkat keras", "Hardware helper"),
+        hint: tr(
+            "Suhu CPU, kipas, dan daya. Berlaku setelah dijalankan ulang",
+            "CPU temperature, fans and power. Takes effect after a restart",
+        ),
         kind: Kind::Toggle {
             get: |s| s.sensors.use_hardware_helper,
             set: |s, v| s.sensors.use_hardware_helper = v,
         },
     },
     Control {
-        label: "Mode mini",
-        hint: "Jendela kecil berisi CPU, GPU, RAM, jaringan, dan daya; geser ke mana saja",
+        label: tr("Mode mini", "Mini mode"),
+        hint: tr(
+            "Jendela kecil berisi CPU, GPU, RAM, jaringan, dan daya; geser ke mana saja",
+            "A small window with CPU, GPU, RAM, network and power; drag it anywhere",
+        ),
         kind: Kind::Toggle {
             get: |s| s.mini.enabled,
             set: |s, v| s.mini.enabled = v,
         },
     },
     Control {
-        label: "Mode mini selalu di atas",
-        hint: "Tetap terlihat di atas jendela lain",
+        label: tr("Mode mini selalu di atas", "Mini mode always on top"),
+        hint: tr(
+            "Tetap terlihat di atas jendela lain",
+            "Stays visible above other windows",
+        ),
         kind: Kind::Toggle {
             get: |s| s.mini.always_on_top,
             set: |s, v| s.mini.always_on_top = v,
@@ -295,20 +333,40 @@ const SENSORS: [Control; 4] = [
     },
 ];
 
-const GENERAL: [Control; 2] = [
+const GENERAL: [Control; 3] = [
     Control {
-        label: "Mulai bersama Windows",
-        hint: "Serenity Dock berjalan setiap kali kamu masuk ke Windows",
+        label: tr("Bahasa", "Language"),
+        hint: tr("Bahasa teks Serenity Dock", "Language of Serenity Dock's texts"),
+        kind: Kind::Choice {
+            options: &[tr("Indonesia", "Indonesia"), tr("English", "English")],
+            get: |s| {
+                Language::ALL
+                    .iter()
+                    .position(|l| *l == s.general.language)
+                    .unwrap_or(0)
+            },
+            set: |s, i| s.general.language = Language::ALL[i.min(Language::ALL.len() - 1)],
+        },
+    },
+    Control {
+        label: tr("Mulai bersama Windows", "Start with Windows"),
+        hint: tr(
+            "Serenity Dock berjalan setiap kali kamu masuk ke Windows",
+            "Serenity Dock runs every time you sign in to Windows",
+        ),
         kind: Kind::Toggle {
             get: |s| s.general.start_with_windows,
             set: |s, v| s.general.start_with_windows = v,
         },
     },
     Control {
-        label: "File pengaturan",
-        hint: "config.toml, untuk opsi lanjutan seperti aplikasi tersemat",
+        label: tr("File pengaturan", "Settings file"),
+        hint: tr(
+            "config.toml, untuk opsi lanjutan seperti aplikasi tersemat",
+            "config.toml, for advanced options such as pinned apps",
+        ),
         kind: Kind::Button {
-            label: "Buka",
+            label: tr("Buka", "Open"),
             action: Action::OpenConfigFile,
         },
     },
@@ -420,7 +478,7 @@ impl Layout {
             .controls()
             .iter()
             .map(|c| {
-                let has_hint = !c.hint.is_empty();
+                let has_hint = !c.hint.id.is_empty();
                 // No hint, no hint box: an empty rect never overlaps anything.
                 let hint_h = if has_hint { hint_h } else { 0 };
                 let text_h = label_h + hint_h;
@@ -690,10 +748,10 @@ mod tests {
                     for k in 0..options.len() {
                         let mut s = Settings::default();
                         set(&mut s, k);
-                        assert_eq!(get(&s), k, "{} option {k}", c.label);
+                        assert_eq!(get(&s), k, "{} option {k}", c.label.en);
                         // Whatever the window sets, the file stays valid.
                         let before = s.clone();
-                        assert!(s.sanitize().is_empty(), "{} option {k}", c.label);
+                        assert!(s.sanitize().is_empty(), "{} option {k}", c.label.en);
                         assert_eq!(s, before);
                     }
                 }
@@ -709,7 +767,7 @@ mod tests {
                     let mut s = Settings::default();
                     let start = get(&s);
                     assert_eq!(apply(page, Hit::Toggle(i), &mut s), Outcome::Changed);
-                    assert_eq!(get(&s), !start, "{}", c.label);
+                    assert_eq!(get(&s), !start, "{}", c.label.en);
                     apply(page, Hit::Toggle(i), &mut s);
                     assert_eq!(get(&s), start);
                 }
@@ -730,7 +788,7 @@ mod tests {
                         continue;
                     };
                     let Parts::Slider { track, .. } = l.rows[i].parts else {
-                        panic!("{} has no track", c.label)
+                        panic!("{} has no track", c.label.en)
                     };
                     // Far past either end clamps to the limits.
                     assert_eq!(slider_value(page, &l, i, track.x - 500), Some(min));
@@ -738,13 +796,13 @@ mod tests {
                     let mut s = Settings::default();
                     for x in (track.x..=track.right()).step_by(7) {
                         let v = slider_value(page, &l, i, x).unwrap();
-                        assert!((min..=max).contains(&v), "{} at {x}", c.label);
+                        assert!((min..=max).contains(&v), "{} at {x}", c.label.en);
                         let on_grid = (v - min) / step;
-                        assert!((on_grid - on_grid.round()).abs() < 1e-6, "{} {v}", c.label);
+                        assert!((on_grid - on_grid.round()).abs() < 1e-6, "{} {v}", c.label.en);
                         set_slider(page, i, v, &mut s);
                         assert_eq!(get(&s), v);
                         let before = s.clone();
-                        assert!(s.sanitize().is_empty(), "{} {v}", c.label);
+                        assert!(s.sanitize().is_empty(), "{} {v}", c.label.en);
                         assert_eq!(s, before);
                     }
                     // Setting the same value again is not a change.
@@ -855,6 +913,26 @@ mod tests {
     }
 
     #[test]
+    fn language_choice_switches_and_every_text_has_both() {
+        let mut s = Settings::default();
+        assert_eq!(apply(Page::General, Hit::Option(0, 1), &mut s), Outcome::Changed);
+        assert_eq!(s.general.language, Language::En);
+        assert_eq!(apply(Page::General, Hit::Option(0, 0), &mut s), Outcome::Changed);
+        assert_eq!(s.general.language, Language::Id);
+        for page in Page::ALL {
+            assert!(!page.title().en.is_empty() && !page.title().id.is_empty());
+            for c in page.controls() {
+                assert!(!c.label.en.is_empty() && !c.label.id.is_empty());
+                // A hint is either missing in both languages or present in both.
+                assert_eq!(c.hint.id.is_empty(), c.hint.en.is_empty(), "{}", c.label.en);
+                if let Kind::Choice { options, .. } = c.kind {
+                    assert!(options.iter().all(|o| !o.id.is_empty() && !o.en.is_empty()));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn page_and_close_outcomes() {
         let mut s = Settings::default();
         assert_eq!(
@@ -867,7 +945,7 @@ mod tests {
         );
         assert_eq!(apply(Page::Notch, Hit::Close, &mut s), Outcome::Close);
         assert_eq!(
-            apply(Page::General, Hit::Button(1), &mut s),
+            apply(Page::General, Hit::Button(2), &mut s),
             Outcome::Run(Action::OpenConfigFile)
         );
         // Picking the option that is already selected changes nothing.

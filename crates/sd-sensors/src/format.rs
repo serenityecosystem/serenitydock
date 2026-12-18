@@ -1,5 +1,6 @@
 //! Human-readable values, shared by the notch and `sd-probe`.
 
+use sd_core::i18n::{Language, tr};
 use sd_core::sensor::{SensorId, Unit};
 
 /// Short label for an indicator.
@@ -24,19 +25,20 @@ pub fn label(id: SensorId) -> &'static str {
 
 /// Label inside a panel tile. The row already names the device, so this
 /// says only what is measured.
-pub fn tile_label(id: SensorId) -> &'static str {
+pub fn tile_label(id: SensorId, lang: Language) -> &'static str {
     match id {
-        SensorId::CpuLoad | SensorId::GpuLoad => "Beban",
-        SensorId::CpuTemp | SensorId::GpuTemp => "Suhu",
-        SensorId::CpuClock | SensorId::GpuClock => "Clock",
-        SensorId::CpuFan | SensorId::GpuFan => "Kipas",
-        SensorId::RamLoad => "Beban RAM",
-        SensorId::RamUsed => "RAM terpakai",
-        SensorId::NetDown => "Unduh",
-        SensorId::NetUp => "Unggah",
-        SensorId::PowerTotal => "Total",
-        SensorId::GpuPower => "GPU",
+        SensorId::CpuLoad | SensorId::GpuLoad => tr("Beban", "Load"),
+        SensorId::CpuTemp | SensorId::GpuTemp => tr("Suhu", "Temp"),
+        SensorId::CpuClock | SensorId::GpuClock => tr("Clock", "Clock"),
+        SensorId::CpuFan | SensorId::GpuFan => tr("Kipas", "Fan"),
+        SensorId::RamLoad => tr("Beban RAM", "RAM load"),
+        SensorId::RamUsed => tr("RAM terpakai", "RAM used"),
+        SensorId::NetDown => tr("Unduh", "Download"),
+        SensorId::NetUp => tr("Unggah", "Upload"),
+        SensorId::PowerTotal => tr("Total", "Total"),
+        SensorId::GpuPower => tr("GPU", "GPU"),
     }
+    .get(lang)
 }
 
 /// Bottom and usual top of a history graph. Values above the top stretch
@@ -153,7 +155,9 @@ mod tests {
     #[test]
     fn tile_labels_are_short_and_ranges_are_sane() {
         for id in SensorId::ALL {
-            assert!(!tile_label(id).is_empty() && tile_label(id).chars().count() <= 14);
+            for lang in Language::ALL {
+                assert!(!tile_label(id, lang).is_empty() && tile_label(id, lang).chars().count() <= 14);
+            }
             let (lo, hi) = graph_range(id);
             assert!(lo < hi);
         }

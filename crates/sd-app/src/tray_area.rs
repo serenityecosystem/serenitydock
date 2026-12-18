@@ -2,6 +2,7 @@
 //! chevron. Active only while the Windows taskbar is out of sight; the
 //! protocol work happens in `sd_win::trayhost` and `sd_core::tray`.
 
+use sd_core::i18n::Language;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -436,6 +437,67 @@ impl TrayArea {
 
     pub fn chevron_rect(&self) -> Option<Rect> {
         self.chevron
+    }
+
+    pub fn system_rect(&self) -> Option<Rect> {
+        self.system
+    }
+
+    // ---- tooltips ----------------------------------------------------------
+
+    /// What an icon's tooltip says: the app's own text (in the app's own
+    /// language), else its program's name.
+    pub fn tip_text(&self, key: IconKey) -> Option<String> {
+        let icon = self.model.get(key)?;
+        let program = self
+            .exe
+            .get(&icon.hwnd)
+            .and_then(|p| std::path::Path::new(p).file_stem())
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let text = sd_core::tooltip::app_text(&icon.tip, &program);
+        (!text.is_empty()).then_some(text)
+    }
+
+    /// The network, volume and battery tooltip, one line each, in `lang`.
+    pub fn system_tip(&self, lang: Language) -> String {
+        use sd_core::i18n::tip;
+        use sd_win::system_status::Network;
+        let net = match self.status.network {
+            Network::Wifi => tip::ONLINE_WIFI,
+            Network::Ethernet => tip::ONLINE_ETHERNET,
+            Network::Offline => tip::OFFLINE,
+        };
+        let mut lines = vec![format!("{}: {}", tip::NETWORK.get(lang), net.get(lang))];
+        if let Some((level, muted)) = self.status.volume {
+            let v = if muted {
+                tip::MUTED.get(lang).to_owned()
+            } else {
+                format!("{}%", (level * 100.0).round() as i32)
+            };
+            lines.push(format!("{}: {v}", tip::VOLUME.get(lang)));
+        }
+        if let Some((charge, charging)) = self.status.battery {
+            let extra = if charging {
+                format!(" ({})", tip::CHARGING.get(lang))
+            } else {
+                String::new()
+            };
+            lines.push(format!("{}: {charge}%{extra}", tip::BATTERY.get(lang)));
+        }
+        lines.join("\n")
+    }
+
+    /// An icon's cell in the open panel, in screen pixels.
+    pub fn overflow_cell_screen(&self, key: IconKey) -> Option<Rect> {
+        let o = self.overflow.as_ref()?;
+        let r = o.cells.iter().find(|(k, _)| *k == key)?.1;
+        let origin = tasks::window_rect(o.pane.window.hwnd().0 as isize)?;
+        Some(Rect::new(origin.x + r.x, origin.y + r.y, r.w, r.h))
+    }
+
+    pub fn overflow_is_open(&self) -> bool {
+        self.overflow.is_some()
     }
 
     // ---- overflow panel ----------------------------------------------------

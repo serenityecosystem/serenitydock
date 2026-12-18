@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/), versions follow [SemVer
 
 ## [Unreleased]
 
+### Added (bahasa dan tooltip)
+- Pilihan bahasa di Pengaturan › Umum: Bahasa Indonesia (`id`) atau English (`en`), disimpan sebagai `general.language`. Berlaku langsung untuk semua teks Serenity Dock: pengaturan, menu dock dan tray, mode mini, notch, dan tooltip. Tanggal di notch tetap mengikuti bahasa Windows. Teks dua bahasa ada di `sd-core::i18n`.
+- Tooltip untuk ikon tray (di bar dan di panel), panah ikon tersembunyi, dan tombol jaringan/volume/baterai. Muncul setelah kursor diam 500 ms, letaknya selalu di dalam layar (`sd-core::tooltip`), ukurannya diukur dengan DirectWrite.
+- Versi bahasa Inggris `docs/ARCHITECTURE.md`, `docs/SENSORS.md`, dan `docs/TESTING.md`. Versi Indonesia pindah ke `*.id.md`, mengikuti pola README dan ROADMAP.
+
+### Fixed (dokumentasi)
+- ARCHITECTURE: band dock diukur dari work area, bukan `ABM_GETTASKBARPOS`; daftar isi crate diperbarui (tray, autostart, i18n sudah ada). SENSORS: polling dan helper berjalan selama notch dengan indikator terbuka atau mode mini aktif.
+
 ### Added (Fase 6a)
 - Area tray di bar saat taskbar Windows disembunyikan: ikon yang dipilih Windows untuk tampil ada di bar, sisanya di panel panah ⌃. Klik kiri, klik ganda, dan klik kanan diteruskan ke aplikasinya sesuai versi protokol tray-nya.
 - Ikon jaringan, volume, dan baterai di ujung kanan bar (dibaca sendiri karena di Windows 11 bukan ikon tray); klik membuka Quick Settings.
@@ -44,6 +52,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/), versions follow [SemVer
 - Dari rekaman layar: panel tray tertutup saat ikon Serenity Dock sendiri diklik kanan (menu kita selalu menutup panel lebih dulu), dan saat menu aplikasi yang menumpuk di atas panel (Medal, Cryptomator) membuat kursor "keluar lalu kembali" ke panel. Kini setelah klik kanan panel tetap terbuka sampai ada klik di tempat lain, apa pun gerak kursornya, dan menu dari ikon tray tidak menutup panel.
 - Pendeteksi klik di luar popup hanya menyimpan satu daftar area, sehingga panel dan menu yang terbuka bersamaan saling menimpa. Kini setiap popup punya areanya sendiri dan masing-masing hanya tertutup oleh klik di luar dirinya.
 - Permintaan daftar ulang ikon tray tidak lagi dijalankan saat panel terbuka (ikon di panel sempat hilang-muncul), dan paling sering sekali per 2 menit.
+
+- Jendela aplikasi *Run as administrator* yang di-minimize tidak muncul saat ikonnya di dock diklik (harus Alt+Tab). Penyebab: pemulihan (`ShowWindow`) dibuang diam-diam oleh UIPI, sedangkan `SetForegroundWindow` tetap berhasil, sehingga jendela aktif tetapi tetap ter-minimize dan jalur cadangan tidak pernah dicoba. Kini jendela admin dipulihkan dan diaktifkan lewat `SwitchToThisWindow` (jalur yang dipakai Alt+Tab), dan jendela apa pun yang masih ter-minimize setelah diaktifkan ikut dipulihkan dengan cara itu. Menu Pulihkan memakai jalur yang sama untuk jendela admin.
 
 ### Changed (audit tray, taskbar, fokus, admin)
 - Menu klik kanan ikon aplikasi menyerupai taskbar Windows: daftar jendela (bila lebih dari satu), nama aplikasi untuk membuka jendela baru, Sematkan/Lepas dari taskbar, Pulihkan/Minimalkan/Maksimalkan (satu jendela), Tutup jendela atau Tutup semua jendela.

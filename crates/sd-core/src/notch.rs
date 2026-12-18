@@ -6,6 +6,7 @@
 //! so it can be tested without a window.
 
 use crate::geometry::{Rect, px};
+use crate::i18n::{Tr, tr};
 use crate::sensor::SensorId;
 
 /// How far the notch is open.
@@ -64,14 +65,14 @@ impl Stage {
 /// One row of the panel: a title and its indicators, left to right.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Group {
-    pub title: &'static str,
+    pub title: Tr,
     pub ids: &'static [SensorId],
 }
 
 /// The panel's rows. Every indicator appears exactly once.
 pub const GROUPS: [Group; 4] = [
     Group {
-        title: "CPU",
+        title: tr("CPU", "CPU"),
         ids: &[
             SensorId::CpuLoad,
             SensorId::CpuTemp,
@@ -80,7 +81,7 @@ pub const GROUPS: [Group; 4] = [
         ],
     },
     Group {
-        title: "GPU",
+        title: tr("GPU", "GPU"),
         ids: &[
             SensorId::GpuLoad,
             SensorId::GpuTemp,
@@ -89,7 +90,7 @@ pub const GROUPS: [Group; 4] = [
         ],
     },
     Group {
-        title: "Memori\ndan jaringan",
+        title: tr("Memori\ndan jaringan", "Memory\nand network"),
         ids: &[
             SensorId::RamUsed,
             SensorId::RamLoad,
@@ -98,7 +99,7 @@ pub const GROUPS: [Group; 4] = [
         ],
     },
     Group {
-        title: "Daya",
+        title: tr("Daya", "Power"),
         ids: &[SensorId::PowerTotal, SensorId::GpuPower],
     },
 ];
@@ -150,7 +151,7 @@ pub struct Tile {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
-    pub title: &'static str,
+    pub title: Tr,
     pub title_rect: Rect,
     pub tiles: Vec<Tile>,
 }

@@ -38,6 +38,7 @@ A dynamic notch and taskbar for Windows 10 and 11, written in native Rust.
 | 🫥 | Our own frosted glass on settings, the tray panel and right-click menus, like the Windows 11 menus | ✅ |
 | 🔔 | Tray icons, network, volume and battery in the bar, with a chevron for hidden icons | ✅ |
 | 🪶 | Mini mode: a small table of readings with warning colours, draggable onto any monitor, optionally always on top | ✅ |
+| 🌐 | English or Bahasa Indonesia for every Serenity Dock text, switched instantly in settings; tooltips on tray icons | ✅ |
 | 🙂 | Mascot in the notch whose face follows the readings | 🔜 6a.4 |
 | 🌊 | Taskbar hover, bounce and sliding indicator animations | 🔜 6a.5 |
 | 🖥️ | Bar and notch on the monitors you choose | 🔜 6a.6 |
@@ -110,7 +111,7 @@ The bar and notch step aside while a fullscreen app is in front.
 
 ## ⚙️ Settings
 
-Click the Serenity Dock tray icon, or right-click it and choose **Pengaturan**. Quitting lives in the same menu: **Keluar dari Serenity Dock**. Every change applies at once and is saved automatically to `%APPDATA%\SerenityDock\config.toml`. That file can also be edited by hand and applies within a second of saving; a few advanced options, such as pinned apps, live only there.
+Click the Serenity Dock tray icon, or right-click it and choose **Settings** (**Pengaturan** in Indonesian). Quitting lives in the same menu: **Quit Serenity Dock**. The language is chosen under General › **Language**; the default is Bahasa Indonesia. Every change applies at once and is saved automatically to `%APPDATA%\SerenityDock\config.toml`. That file can also be edited by hand and applies within a second of saving; a few advanced options, such as pinned apps, live only there.
 
 | Key | Values | Default |
 |---|---|---|
@@ -121,6 +122,7 @@ Click the Serenity Dock tray icon, or right-click it and choose **Pengaturan**. 
 | `appearance.theme` | `system`, `light`, `dark` | `system` |
 | `taskbar.edge` | `bottom`, `top` | `bottom` |
 | `taskbar.alignment` | `center`, `start` | `center` |
+| `general.language` | `id` (Bahasa Indonesia), `en` (English) | `id` |
 | `general.start_with_windows` | `true`, `false` | `false` |
 | `sensors.interval_ms` | `500` to `5000` | `1000` |
 | `sensors.indicators.*` | `true`, `false` per indicator (14 in total) | all `true` |
@@ -131,7 +133,7 @@ Click the Serenity Dock tray icon, or right-click it and choose **Pengaturan**. 
 | `mini.position` | `[x, y]` in screen pixels, set by dragging | top right |
 
 > [!IMPORTANT]
-> 🔔 While the bar shows, Serenity Dock is the taskbar. At the bottom edge it sits in the Windows taskbar's own space, so Windows keeps maximized windows, Start and its flyouts right above the dock. Tray icons are received by Serenity Dock and every message is passed on to Windows, so the Windows tray stays complete; nothing in Windows is replaced or patched. Turn **Tampilkan bar** off, or quit, and the Windows taskbar returns as it was. The clock lives in the notch.
+> 🔔 While the bar shows, Serenity Dock is the taskbar. At the bottom edge it sits in the Windows taskbar's own space, so Windows keeps maximized windows, Start and its flyouts right above the dock. Tray icons are received by Serenity Dock and every message is passed on to Windows, so the Windows tray stays complete; nothing in Windows is replaced or patched. Turn **Show bar** off, or quit, and the Windows taskbar returns as it was. The clock lives in the notch.
 
 📁 Logs: `%LOCALAPPDATA%\SerenityDock\logs\`. Portable mode: put an empty file named `serenitydock.portable` next to the executable.
 

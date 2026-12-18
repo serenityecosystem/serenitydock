@@ -307,6 +307,7 @@ const OVERLAY_CLASSES: &[&str] = &["Windows.UI.Core.CoreWindow"];
 /// open, is closed first; when Windows still refuses the switch (its
 /// foreground lock), one Alt tap lifts the lock and we try once more.
 pub fn activate(h: isize) {
+    use windows::Win32::UI::WindowsAndMessaging::SwitchToThisWindow;
     let w = hwnd(h);
     // SAFETY: plain window-management calls on a handle we listed.
     unsafe {
@@ -318,6 +319,15 @@ pub fn activate(h: isize) {
         {
             crate::input::dismiss_shell_overlay();
         }
+        // An elevated ("Run as administrator") window ignores our restore
+        // (UIPI drops it without an error) yet still accepts becoming the
+        // foreground, so it would end up active but minimized: invisible.
+        // The shell's own switch, the one Alt+Tab uses, restores and
+        // activates it in one step and is not blocked.
+        if is_elevated(h) {
+            SwitchToThisWindow(w, true);
+            return;
+        }
         if IsIconic(w).as_bool() {
             let _ = ShowWindow(w, SW_RESTORE);
         }
@@ -326,12 +336,17 @@ pub fn activate(h: isize) {
             // The Alt tap cannot reach an elevated foreground window (UIPI);
             // then the shell's own switch is the way that still works.
             if foreground_is_elevated() {
-                windows::Win32::UI::WindowsAndMessaging::SwitchToThisWindow(w, true);
+                SwitchToThisWindow(w, true);
             } else {
                 crate::input::release_foreground_lock();
                 let _ = SetForegroundWindow(w);
                 let _ = BringWindowToTop(w);
             }
+        }
+        // Whatever refused the restore on the way, a window must not be
+        // left active but minimized.
+        if IsIconic(w).as_bool() {
+            SwitchToThisWindow(w, true);
         }
     }
 }
@@ -356,7 +371,13 @@ pub fn maximize(h: isize) {
     syscommand(h, windows::Win32::UI::WindowsAndMessaging::SC_MAXIMIZE);
 }
 
+/// Restore a window. An elevated one ignores our restore command (UIPI);
+/// when it is minimized the shell's switch brings it back instead.
 pub fn restore(h: isize) {
+    if is_elevated(h) && is_minimized(h) {
+        activate(h);
+        return;
+    }
     syscommand(h, windows::Win32::UI::WindowsAndMessaging::SC_RESTORE);
 }
 

@@ -7,7 +7,8 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
     DWRITE_MEASURING_MODE_NATURAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT,
     DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING,
-    DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat,
+    DWRITE_TEXT_METRICS, DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory, IDWriteFactory,
+    IDWriteTextFormat,
 };
 use windows::core::PCWSTR;
 
@@ -42,6 +43,23 @@ impl Text {
     /// and scale sizes ourselves).
     pub fn format(&self, size: f32, weight: i32, align: Align) -> windows::core::Result<IDWriteTextFormat> {
         self.format_in(FAMILY, size, weight, align)
+    }
+
+    /// Size of `text` laid out with `format`, wrapped at `max_width` (DIPs
+    /// equal pixels here). `None` when DirectWrite cannot lay it out.
+    pub fn measure(&self, text: &str, format: &IDWriteTextFormat, max_width: f32) -> Option<(f32, f32)> {
+        let units: Vec<u16> = text.encode_utf16().collect();
+        // SAFETY: the layout is created and read here; it is a COM object
+        // released on drop.
+        unsafe {
+            let layout = self
+                .factory
+                .CreateTextLayout(&units, format, max_width.max(1.0), f32::MAX)
+                .ok()?;
+            let mut m = DWRITE_TEXT_METRICS::default();
+            layout.GetMetrics(&mut m).ok()?;
+            Some((m.widthIncludingTrailingWhitespace, m.height))
+        }
     }
 
     /// The system's icon font: "Segoe Fluent Icons" on Windows 11, "Segoe

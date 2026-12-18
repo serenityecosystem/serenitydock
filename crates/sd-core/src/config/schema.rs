@@ -5,6 +5,7 @@
 //! an older build. Values are not trusted after parsing: [`Settings::sanitize`]
 //! clamps every number and drops broken entries before anything uses them.
 
+use crate::i18n::Language;
 use serde::{Deserialize, Serialize};
 
 use crate::sensor::{SensorId, SensorSet};
@@ -44,6 +45,8 @@ impl Default for Settings {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct General {
+    /// Language of Serenity Dock's own texts: `id` or `en`.
+    pub language: Language,
     pub start_with_windows: bool,
     pub log_level: LogLevel,
 }
@@ -51,6 +54,7 @@ pub struct General {
 impl Default for General {
     fn default() -> Self {
         General {
+            language: Language::Id,
             start_with_windows: false,
             log_level: LogLevel::Info,
         }

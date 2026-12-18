@@ -516,6 +516,18 @@ impl Window {
         let _ = unsafe { ReleaseCapture() };
     }
 
+    /// Change the window's title (what taskbars and Alt+Tab show).
+    pub fn set_title(&self, title: &str) {
+        let wide: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: `wide` is NUL-terminated and outlives the call.
+        let _ = unsafe {
+            windows::Win32::UI::WindowsAndMessaging::SetWindowTextW(
+                self.hwnd,
+                windows::core::PCWSTR(wide.as_ptr()),
+            )
+        };
+    }
+
     pub fn minimize(&self) {
         // SAFETY: as above.
         let _ = unsafe { ShowWindow(self.hwnd, SW_MINIMIZE) };

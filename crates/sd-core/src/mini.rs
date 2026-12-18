@@ -4,6 +4,7 @@
 //! data so it is tested without a window.
 
 use crate::geometry::{Rect, px};
+use crate::i18n::{Tr, tr};
 use crate::sensor::SensorId;
 use crate::style::Rgba;
 
@@ -11,8 +12,8 @@ use crate::style::Rgba;
 /// indicator per column (`None` leaves the cell empty).
 #[derive(Debug, Clone, Copy)]
 pub struct Block {
-    pub headers: [&'static str; COLUMNS],
-    pub rows: &'static [(&'static str, [Option<SensorId>; COLUMNS])],
+    pub headers: [Tr; COLUMNS],
+    pub rows: &'static [(Tr, [Option<SensorId>; COLUMNS])],
 }
 
 pub const COLUMNS: usize = 5;
@@ -20,10 +21,16 @@ pub const COLUMNS: usize = 5;
 /// What the window shows. Every indicator appears once.
 pub const BLOCKS: [Block; 2] = [
     Block {
-        headers: ["BEBAN", "SUHU", "CLOCK", "KIPAS", "DAYA"],
+        headers: [
+            tr("BEBAN", "LOAD"),
+            tr("SUHU", "TEMP"),
+            tr("CLOCK", "CLOCK"),
+            tr("KIPAS", "FAN"),
+            tr("DAYA", "POWER"),
+        ],
         rows: &[
             (
-                "CPU",
+                tr("CPU", "CPU"),
                 [
                     Some(SensorId::CpuLoad),
                     Some(SensorId::CpuTemp),
@@ -33,7 +40,7 @@ pub const BLOCKS: [Block; 2] = [
                 ],
             ),
             (
-                "GPU",
+                tr("GPU", "GPU"),
                 [
                     Some(SensorId::GpuLoad),
                     Some(SensorId::GpuTemp),
@@ -45,9 +52,15 @@ pub const BLOCKS: [Block; 2] = [
         ],
     },
     Block {
-        headers: ["RAM", "BEBAN RAM", "UNDUH", "UNGGAH", "DAYA TOTAL"],
+        headers: [
+            tr("RAM", "RAM"),
+            tr("BEBAN RAM", "RAM LOAD"),
+            tr("UNDUH", "DOWN"),
+            tr("UNGGAH", "UP"),
+            tr("DAYA TOTAL", "TOTAL POWER"),
+        ],
         rows: &[(
-            "SISTEM",
+            tr("SISTEM", "SYSTEM"),
             [
                 Some(SensorId::RamUsed),
                 Some(SensorId::RamLoad),

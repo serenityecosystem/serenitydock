@@ -24,7 +24,7 @@ A phase's status changes inside that phase's own pull request, which is merged o
 
 ## 🧱 0. Architecture: ✅ Done
 
-Native Rust stack, crate layout, threading model and the sensor design in [SENSORS.md](SENSORS.md).
+Native Rust stack, crate layout and threading model in [ARCHITECTURE.md](ARCHITECTURE.md); the sensor design in [SENSORS.md](SENSORS.md).
 
 ## 🧰 1. Foundation: ✅ Done
 

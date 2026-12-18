@@ -94,7 +94,10 @@ impl SettingsWindow {
         dark: bool,
         resolved: Resolved,
     ) -> OsResult<SettingsWindow> {
-        let window = Window::create_app(class, "Pengaturan Serenity Dock")?;
+        let window = Window::create_app(
+            class,
+            sd_core::i18n::settings::TITLE.get(settings.general.language),
+        )?;
         let surface = Surface::new(comp, window.hwnd())?;
         let mon = monitor::primary().unwrap_or(sd_core::geometry::MonitorGeometry {
             bounds: Rect::new(0, 0, 1920, 1080),
@@ -162,6 +165,8 @@ impl SettingsWindow {
     /// Theme or backdrop may have changed. `resolved` is the window's own
     /// backdrop (strong blur), not the bar's.
     pub fn restyle(&mut self, settings: &Settings, dark: bool, resolved: Resolved) {
+        self.window
+            .set_title(sd_core::i18n::settings::TITLE.get(settings.general.language));
         let mut look = settings.appearance.clone();
         look.opacity = TINT_OPACITY;
         self.palette = Palette::new(dark, &look);
@@ -260,6 +265,7 @@ impl SettingsWindow {
         let fonts = &self.fonts;
         let layout = &self.layout;
         let hover = self.drag.map(Hit::Slider).or(self.hover);
+        let lang = settings.general.language;
         let page = self.page;
         let _ = self.surface.draw(|dc, (w, _)| {
             // Caption.
@@ -267,7 +273,7 @@ impl SettingsWindow {
             let cap_text = Rect::new(cap.x + (14.0 * scale) as i32, cap.y, cap.w / 2, cap.h);
             text::draw(
                 dc,
-                "Pengaturan Serenity Dock",
+                sd_core::i18n::settings::TITLE.get(lang),
                 &fonts.caption,
                 f(cap_text),
                 p.text_dim,
@@ -305,7 +311,7 @@ impl SettingsWindow {
                 }
                 let label = Rect::new(r.x + (12.0 * scale) as i32, r.y, r.w, r.h);
                 let ink = if this == page { p.text } else { p.text_dim };
-                text::draw(dc, this.title(), &fonts.nav, f(label), ink);
+                text::draw(dc, this.title().get(lang), &fonts.nav, f(label), ink);
             }
             let logo = if self.dark {
                 &self.logo_white
@@ -316,12 +322,12 @@ impl SettingsWindow {
             let version = format!("Serenity Dock {}", sd_core::VERSION);
             text::draw(dc, &version, &fonts.footer, f(layout.footer), p.text_dim);
 
-            text::draw(dc, page.title(), &fonts.title, f(layout.title), p.text);
+            text::draw(dc, page.title().get(lang), &fonts.title, f(layout.title), p.text);
 
             for (i, (control, row)) in page.controls().iter().zip(&layout.rows).enumerate() {
-                text::draw(dc, control.label, &fonts.label, f(row.label), p.text);
-                if !control.hint.is_empty() {
-                    text::draw(dc, control.hint, &fonts.hint, f(row.hint), p.text_dim);
+                text::draw(dc, control.label.get(lang), &fonts.label, f(row.label), p.text);
+                if !control.hint.id.is_empty() {
+                    text::draw(dc, control.hint.get(lang), &fonts.hint, f(row.hint), p.text_dim);
                 }
                 draw_control(
                     dc,
@@ -394,7 +400,13 @@ fn draw_control(
                     gfx::fill_rounded(dc, *r, radius, bg);
                     p.text
                 };
-                text::draw(dc, label, &fonts.option, f(*r), ink);
+                text::draw(
+                    dc,
+                    label.get(settings.general.language),
+                    &fonts.option,
+                    f(*r),
+                    ink,
+                );
             }
         }
         (Kind::Slider { .. }, Parts::Slider { track, value }) => {
@@ -434,7 +446,13 @@ fn draw_control(
             };
             gfx::fill_rounded(dc, *r, 6.0 * scale, bg);
             gfx::stroke_rounded(dc, *r, 6.0 * scale, 1.0 * scale, p.outline);
-            text::draw(dc, label, &fonts.option, f(*r), p.text);
+            text::draw(
+                dc,
+                label.get(settings.general.language),
+                &fonts.option,
+                f(*r),
+                p.text,
+            );
         }
         _ => {}
     }

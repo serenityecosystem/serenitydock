@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use sd_core::backdrop::Resolved;
 use sd_core::geometry::{MonitorGeometry, Rect, px};
+use sd_core::i18n::Language;
 use sd_core::mini::{self, BLOCKS, Layout};
 use sd_core::sensor::SensorSet;
 use sd_core::style::{Palette, Rgba};
@@ -190,7 +191,7 @@ impl MiniWindow {
 
     /// Draw the table: column titles, labels, values (loads and
     /// temperatures in their warning colour) and the separator lines.
-    pub fn draw(&self, snap: &Snapshot, enabled: SensorSet, palette: &Palette, dark: bool) {
+    pub fn draw(&self, snap: &Snapshot, enabled: SensorSet, palette: &Palette, dark: bool, lang: Language) {
         let l = &self.layout;
         let f = &self.fonts;
         let line_color = palette.outline;
@@ -204,10 +205,10 @@ impl MiniWindow {
             }
             for (b, block) in BLOCKS.iter().enumerate() {
                 for (title, cell) in block.headers.iter().zip(&l.headers[b]) {
-                    text::draw(dc, title, &f.header, fr(*cell), palette.text_dim);
+                    text::draw(dc, title.get(lang), &f.header, fr(*cell), palette.text_dim);
                 }
                 for ((label, ids), (label_rect, cells)) in block.rows.iter().zip(&l.rows[b]) {
-                    text::draw(dc, label, &f.label, fr(*label_rect), palette.text);
+                    text::draw(dc, label.get(lang), &f.label, fr(*label_rect), palette.text);
                     for (id, cell) in ids.iter().zip(cells) {
                         let Some(id) = id else { continue };
                         let v = snap.value(*id).filter(|_| enabled.contains(*id));

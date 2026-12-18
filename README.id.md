@@ -38,6 +38,7 @@ Notch dinamis dan taskbar untuk Windows 10 dan 11, ditulis dalam Rust native.
 | 🫥 | Kaca buram buatan sendiri di pengaturan, panel tray, dan menu klik kanan, seperti menu Windows 11 | ✅ |
 | 🔔 | Ikon tray, jaringan, volume, dan baterai di bar, lengkap dengan panah untuk ikon tersembunyi | ✅ |
 | 🪶 | Mode mini: tabel kecil bacaan sensor dengan warna peringatan, bisa digeser ke monitor mana pun, opsional selalu di atas | ✅ |
+| 🌐 | Bahasa Indonesia atau English untuk semua teks Serenity Dock, diganti langsung dari pengaturan; tooltip di ikon tray | ✅ |
 | 🙂 | Maskot di notch yang ekspresinya mengikuti bacaan sensor | 🔜 6a.4 |
 | 🌊 | Animasi hover, pantulan, dan indikator yang meluncur di taskbar | 🔜 6a.5 |
 | 🖥️ | Bar dan notch di monitor yang kamu pilih | 🔜 6a.6 |
@@ -110,7 +111,7 @@ Bar dan notch menyingkir saat ada aplikasi layar penuh.
 
 ## ⚙️ Pengaturan
 
-Klik ikon Serenity Dock di area tray, atau klik kanan ikon itu lalu pilih **Pengaturan**. Keluar ada di menu yang sama: **Keluar dari Serenity Dock**. Setiap perubahan langsung berlaku dan tersimpan otomatis ke `%APPDATA%\SerenityDock\config.toml`. File itu juga bisa diedit manual dan diterapkan dalam satu detik setelah disimpan; beberapa opsi lanjutan, seperti aplikasi tersemat, hanya ada di sana.
+Klik ikon Serenity Dock di area tray, atau klik kanan ikon itu lalu pilih **Pengaturan**. Keluar ada di menu yang sama: **Keluar dari Serenity Dock**. Bahasa dipilih di Umum › **Bahasa**; bawaannya Bahasa Indonesia. Setiap perubahan langsung berlaku dan tersimpan otomatis ke `%APPDATA%\SerenityDock\config.toml`. File itu juga bisa diedit manual dan diterapkan dalam satu detik setelah disimpan; beberapa opsi lanjutan, seperti aplikasi tersemat, hanya ada di sana.
 
 | Kunci | Nilai | Bawaan |
 |---|---|---|
@@ -121,6 +122,7 @@ Klik ikon Serenity Dock di area tray, atau klik kanan ikon itu lalu pilih **Peng
 | `appearance.theme` | `system`, `light`, `dark` | `system` |
 | `taskbar.edge` | `bottom`, `top` | `bottom` |
 | `taskbar.alignment` | `center`, `start` | `center` |
+| `general.language` | `id` (Bahasa Indonesia), `en` (English) | `id` |
 | `general.start_with_windows` | `true`, `false` | `false` |
 | `sensors.interval_ms` | `500` sampai `5000` | `1000` |
 | `sensors.indicators.*` | `true`, `false` per indikator (14 indikator) | semua `true` |
@@ -164,7 +166,7 @@ cargo test --workspace
 | `crates/sd-app` | Executable-nya |
 | `helper/` | Helper perangkat keras .NET (`dotnet test helper/SerenityDock.HwHelper.Tests`) |
 
-Lebih lanjut di [arsitektur](docs/ARCHITECTURE.md), [sensor](docs/SENSORS.md), dan [pengujian](docs/TESTING.md).
+Lebih lanjut di [arsitektur](docs/ARCHITECTURE.id.md), [sensor](docs/SENSORS.id.md), dan [pengujian](docs/TESTING.id.md).
 
 ## 📄 Lisensi
 

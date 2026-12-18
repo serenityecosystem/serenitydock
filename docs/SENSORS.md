@@ -1,37 +1,39 @@
-# 🌡️ Modul sensor
+# 🌡️ Sensor module
 
-Status: Prioritas 1 selesai di Fase 4a (`crates/sd-sensors`, `crates/sd-win/src/sensors.rs`). Prioritas 2 selesai di Fase 4b (`crates/sd-sensors/src/helper.rs`, `crates/sd-win/src/hwhelper.rs`, `helper/`).
+**English** · [Bahasa Indonesia](SENSORS.id.md)
 
-## 🧭 Prinsip
+Status: Priority 1 done in Phase 4a (`crates/sd-sensors`, `crates/sd-win/src/sensors.rs`). Priority 2 done in Phase 4b (`crates/sd-sensors/src/helper.rs`, `crates/sd-win/src/hwhelper.rs`, `helper/`).
 
-- Setiap indikator bisa dinyalakan atau dimatikan sendiri-sendiri (`[sensors.indicators]` di `config.toml`). Sensor yang mati tidak dibaca sama sekali.
-- Nilai yang tidak tersedia adalah `None`. Tidak ada nilai tebakan yang ditampilkan sebagai angka nyata.
-- Kegagalan satu sumber tidak boleh mengganggu sumber lain, apalagi aplikasi.
-- Tidak memakai WMI.
+## 🧭 Principles
 
-## 📋 Indikator dan urutan sumber
+- Every indicator can be turned on or off on its own (`[sensors.indicators]` in `config.toml`). A sensor that is off is not read at all.
+- A value that is not available is `None`. No guessed value is ever shown as a real number.
+- The failure of one source must not disturb other sources, let alone the app.
+- No WMI.
 
-| Indikator | Prioritas 1 (native, dalam proses) | Prioritas 2 (helper LHM) | Terakhir |
+## 📋 Indicators and source order
+
+| Indicator | Priority 1 (native, in process) | Priority 2 (LHM helper) | Last resort |
 |---|---|---|---|
 | CPU load | sysinfo → PDH `% Processor Utility` | | `None` |
 | CPU clock | PDH `% Processor Performance` × `Processor Frequency` | LHM | `None` |
-| CPU temp | | LHM (package/Tctl) | PDH Thermal Zone (sumber "ACPI zone", ditandai estimasi) → `None` |
+| CPU temp | | LHM (package/Tctl) | PDH Thermal Zone (source "ACPI zone", marked as an estimate) → `None` |
 | CPU fan | | LHM (motherboard Super I/O) | `None` |
-| GPU temp / load / clock / fan | NVML (NVIDIA) | LHM (AMD, Intel) | PDH GPU Engine untuk load → `None` |
-| Daya GPU | NVML `power_usage` (NVIDIA) | | `None` |
-| RAM load (%) dan RAM terpakai (GB) | sysinfo | | |
+| GPU temp / load / clock / fan | NVML (NVIDIA) | LHM (AMD, Intel) | PDH GPU Engine for load → `None` |
+| GPU power | NVML `power_usage` (NVIDIA) | | `None` |
+| RAM load (%) and RAM used (GB) | sysinfo | | |
 | Net up/down | sysinfo `Networks` | | |
-| Daya total | baterai saat discharge (laptop) | LHM: CPU package + GPU board (estimasi) | `None` |
+| Total power | battery while discharging (laptop) | LHM: CPU package + GPU board (estimate) | `None` |
 
-sysinfo hanya dipakai untuk `refresh_cpu_usage`, `refresh_memory`, dan `Networks::refresh`. `Components` tidak dipakai karena di Windows ia membaca lewat WMI.
+sysinfo is used only for `refresh_cpu_usage`, `refresh_memory` and `Networks::refresh`. `Components` is not used because on Windows it reads through WMI.
 
-NVML dimuat saat runtime (`nvml.dll` dari driver) dan membaca GPU pertama. Kalau driver hanya melaporkan kecepatan kipas dalam persen, RPM tetap `None`; persentase tidak dikonversi ke RPM karangan.
+NVML is loaded at runtime (`nvml.dll` from the driver) and reads the first GPU. If the driver reports fan speed only as a percentage, RPM stays `None`; the percentage is not converted into a made-up RPM.
 
-## 🧩 Model data
+## 🧩 Data model
 
 ```rust
 pub struct Reading { value: Option<f32>, source: SourceId, quality: Quality } // Measured | Estimated
-pub struct Snapshot { seq: u64, at_ms: u64, readings: [Reading; SensorId::COUNT] } // Copy, tanpa heap
+pub struct Snapshot { seq: u64, at_ms: u64, readings: [Reading; SensorId::COUNT] } // Copy, no heap
 
 pub trait Provider: Send {
     fn covers(&self) -> SensorSet;
@@ -39,62 +41,62 @@ pub trait Provider: Send {
 }
 ```
 
-`SensorId` dan `SensorSet` sudah ada di `sd-core::sensor`.
+`SensorId` and `SensorSet` live in `sd-core::sensor`.
 
-## 🛟 Resolver dan ketahanan
+## 🛟 Resolver and resilience
 
-- Per indikator: sumber pertama dalam urutan yang mengisi `Some` yang dipakai, dan namanya dicatat di `Reading::source`.
-- Provider yang tidak menutupi satu pun indikator aktif tidak dipanggil. Setelah 60 detik menganggur, resource-nya dilepas (`nvmlShutdown`, `PdhCloseQuery`).
-- `ProviderError::Unavailable`: provider dikeluarkan dari rantai sampai aplikasi dimulai ulang.
-- `ProviderError::Transient`: setelah 3 kegagalan beruntun, provider diberi jeda 5 s, lalu berlipat dua sampai maksimal 5 menit. Satu keberhasilan mereset hitungan.
-- `sample()` dibungkus `catch_unwind`. Panic membuat provider dimatikan untuk sesi tersebut dan dicatat ke log.
+- Per indicator: the first source in the order that fills in `Some` is used, and its name is recorded in `Reading::source`.
+- A provider that covers none of the active indicators is not called. After 60 seconds idle, its resources are released (`nvmlShutdown`, `PdhCloseQuery`).
+- `ProviderError::Unavailable`: the provider is taken out of the chain until the app restarts.
+- `ProviderError::Transient`: after 3 failures in a row, the provider gets a 5 s pause, which then doubles up to at most 5 minutes. One success resets the count.
+- `sample()` is wrapped in `catch_unwind`. A panic disables the provider for that session and is logged.
 
-Urutan rantai di kode: NVML, sysinfo, baterai, helper LHM, performance counter, zona termal ACPI.
+Chain order in the code: NVML, sysinfo, battery, LHM helper, performance counters, ACPI thermal zone.
 
-## 🧵 Thread dan channel
+## 🧵 Thread and channels
 
-- Interval default 1000 ms, dibatasi 500 sampai 5000 ms.
-- **Ke UI:** `sync_channel(1)` + `try_send`. Kalau UI belum mengambil snapshot sebelumnya, snapshot baru dibuang; setelah terkirim, satu `PostMessageW` membangunkan thread UI.
-- **Dari UI:** channel `bounded(8)` untuk `SetEnabled(SensorSet)`, `SetInterval`, `Pause`, `Resume`, dan `Shutdown`.
-- Thread mulai dalam keadaan jeda. Di Fase 4a polling hanya berjalan selama notch terbuka; saat jeda, semua provider melepas resource-nya.
-- Riwayat untuk sparkline: ring buffer 120 sampel per indikator di sisi UI, ukurannya tetap.
+- Default interval 1000 ms, limited to 500 to 5000 ms.
+- **To the UI:** `sync_channel(1)` + `try_send`. If the UI has not taken the previous snapshot yet, the new one is dropped; once one is sent, a single `PostMessageW` wakes the UI thread.
+- **From the UI:** a `bounded(8)` channel for `SetEnabled(SensorSet)`, `SetInterval`, `Pause`, `Resume` and `Shutdown`.
+- The thread starts paused. Polling runs only while something shows the values: the notch is open with **Indicators in the notch** on, or mini mode is on. While paused, every provider releases its resources.
+- History for sparklines: a ring buffer of 120 samples per indicator on the UI side, fixed in size.
 
-## 🔌 Prioritas 2: helper LibreHardwareMonitor
+## 🔌 Priority 2: LibreHardwareMonitor helper
 
-Proses .NET 8 terpisah (`helper/`) yang memakai LibreHardwareMonitorLib 0.9.6 (MPL-2.0). Sensor CPU dan motherboard butuh driver PawnIO (`winget install PawnIO`).
+A separate .NET 8 process (`helper/`) that uses LibreHardwareMonitorLib 0.9.6 (MPL-2.0). CPU and motherboard sensors need the PawnIO driver (`winget install PawnIO`).
 
-**Siapa memiliki apa.** Aplikasi (tanpa hak admin) membuat shared memory dan pipe; helper (dengan hak admin) tersambung ke keduanya. Dengan begitu objek-objek ini memakai keamanan bawaan milik pengguna, dan helper yang dijalankan sebagai pengguna yang sama tetap boleh membukanya. Tidak perlu SDDL atau label integritas khusus.
+**Who owns what.** The app (without admin rights) creates the shared memory and the pipe; the helper (with admin rights) connects to both. That way these objects carry the user's default security, and a helper run as the same user may still open them. No SDDL or special integrity label is needed.
 
 **Data: shared memory**
-- Nama `Local\SerenityDock.Hw.v1`, 4096 byte, ditulis helper dan dibaca aplikasi.
-- Header 32 byte: `magic` (`"SDHW"`), `version`, `count`, `seq` (seqlock; ganjil saat ditulis), `helper_pid`, `heartbeat_ms` (`GetTickCount64`), `flags`. Lalu maksimal 64 entri `{ sensor_id: u16, quality: u8, _: u8, value: f32 }`.
-- Penulis: `seq` dinaikkan secara atomik (menjadi ganjil), isi ditulis, lalu `seq` dinaikkan lagi (menjadi genap).
-- Pembaca: baca `seq`, salin isi, baca `seq` lagi. Kalau berbeda atau ganjil, coba ulang maksimal 3 kali, lalu lewati tick ini.
-- Heartbeat yang lebih tua dari 3× interval + 1 detik: nilai helper dianggap kosong.
-- Vektor byte emas di `helper.rs` dan `ProtocolTests.cs` memastikan kedua sisi memakai tata letak yang sama.
+- Name `Local\SerenityDock.Hw.v1`, 4096 bytes, written by the helper and read by the app.
+- 32-byte header: `magic` (`"SDHW"`), `version`, `count`, `seq` (seqlock; odd while writing), `helper_pid`, `heartbeat_ms` (`GetTickCount64`), `flags`. Then at most 64 entries `{ sensor_id: u16, quality: u8, _: u8, value: f32 }`.
+- Writer: `seq` is incremented atomically (becoming odd), the contents are written, then `seq` is incremented again (becoming even).
+- Reader: read `seq`, copy the contents, read `seq` again. If they differ or it is odd, retry at most 3 times, then skip this tick.
+- A heartbeat older than 3× the interval + 1 second: the helper's values count as empty.
+- Golden byte vectors in `helper.rs` and `ProtocolTests.cs` make sure both sides use the same layout.
 
-**Kontrol: named pipe** `\\.\pipe\SerenityDock.HwHelper.<session>`
-- Satu arah, aplikasi ke helper. Pesan 16 byte: `Config { interval_ms, wanted }` atau `Bye`.
-- `FILE_FLAG_FIRST_PIPE_INSTANCE` dan `PIPE_REJECT_REMOTE_CLIENTS`: tidak ada proses lain yang bisa menyerobot nama pipe, dan koneksi dari jaringan ditolak.
-- Helper memeriksa lewat `GetNamedPipeServerProcessId` bahwa pemilik pipe adalah `serenitydock.exe` (atau `sd-probe.exe` untuk diagnosis) di folder induk helper. Kalau bukan, helper keluar.
+**Control: named pipe** `\\.\pipe\SerenityDock.HwHelper.<session>`
+- One way, app to helper. 16-byte messages: `Config { interval_ms, wanted }` or `Bye`.
+- `FILE_FLAG_FIRST_PIPE_INSTANCE` and `PIPE_REJECT_REMOTE_CLIENTS`: no other process can grab the pipe name, and connections from the network are refused.
+- Through `GetNamedPipeServerProcessId`, the helper checks that the pipe's owner is `serenitydock.exe` (or `sd-probe.exe` for diagnostics) in the helper's parent folder. If not, the helper exits.
 
-**Siklus hidup**
-- `serenitydock --install-helper` mendaftarkan task `SerenityDock\HwHelper` (run level tertinggi, tanpa batas waktu, tetap jalan saat memakai baterai) dengan satu kali persetujuan UAC.
-- Saat notch dibuka dan ada indikator yang hanya bisa diisi helper, aplikasi menjalankan `schtasks /Run`. Kalau task belum terpasang, aplikasi mencatat sekali di log lalu mencoba lagi dengan jeda yang memanjang (30 detik sampai 10 menit).
-- Saat notch ditutup, aplikasi mengirim `Config` dengan set kosong: helper berhenti membaca perangkat keras tapi tetap tersambung, sehingga nilai langsung muncul lagi saat notch dibuka.
-- Saat aplikasi keluar, aplikasi mengirim `Bye` dan pipe ditutup; helper keluar.
+**Life cycle**
+- `serenitydock --install-helper` registers the task `SerenityDock\HwHelper` (highest run level, no time limit, keeps running on battery) with a single UAC approval.
+- While polling runs (see above) and some indicator can only be filled by the helper, the app runs `schtasks /Run`. If the task is not installed, the app logs it once and then retries with a growing pause (30 seconds up to 10 minutes).
+- When polling pauses, the app sends `Config` with an empty set: the helper stops reading the hardware but stays connected, so values show up again right away when polling resumes.
+- When the app exits, it sends `Bye` and the pipe is closed; the helper exits.
 
-**Pemetaan di helper (`SensorMap.cs`)**
-- Suhu CPU: `CPU Package` (Intel), `Core (Tctl/Tdie)` (AMD), lalu `Core Max` atau `Core Average`.
-- Kipas CPU: header bernama "CPU". Kalau tidak ada, header kipas pertama yang berputar, ditandai estimasi.
-- GPU: AMD lebih dulu, lalu Intel, lalu NVIDIA (NVIDIA biasanya sudah terisi oleh NVML di Prioritas 1).
-- Daya total: PSU yang termonitor (misalnya Corsair dengan koneksi USB). Kalau tidak ada, daya package CPU ditambah daya setiap GPU, ditandai estimasi.
+**Mapping in the helper (`SensorMap.cs`)**
+- CPU temperature: `CPU Package` (Intel), `Core (Tctl/Tdie)` (AMD), then `Core Max` or `Core Average`.
+- CPU fan: the header named "CPU". If there is none, the first fan header that spins, marked as an estimate.
+- GPU: AMD first, then Intel, then NVIDIA (NVIDIA is usually already filled by NVML in Priority 1).
+- Total power: a monitored PSU (for example Corsair over USB). If there is none, CPU package power plus the power of every GPU, marked as an estimate.
 
-## ✅ Verifikasi
+## ✅ Verification
 
-- Linux (unit): urutan fallback, transisi breaker dengan jam palsu, provider tidak dipanggil saat indikatornya mati, batas interval, konversi satuan (mW→W, kHz→MHz).
-- Protokol: offset dan ukuran dikunci dengan `const assert`; vektor emas frame dan pesan kontrol; seqlock dengan penulis palsu (stabil, berpindah di tengah salinan, terus menulis); heartbeat basi; versi dan magic salah; id tak dikenal dan NaN dibuang.
-- Windows CI: buka-tutup PDH 1000× dengan `GetProcessHandleCount` stabil; NVML tidak ada menghasilkan `Unavailable`; roundtrip SHM + pipe dengan helper palsu di Rust.
-- Helper: xUnit untuk vektor emas, encoder, pesan kontrol, dan aturan pemetaan sensor (`dotnet test helper/SerenityDock.HwHelper.Tests`), dijalankan di CI Windows.
-- Manual: `sd-probe` mencetak setiap indikator beserta sumbernya di PC pengguna.
-- Panic di thread sensor ditangkap dan provider-nya dimatikan; panic hook aplikasi mengenali thread `sd-sensors` dan tidak memulihkan taskbar untuk panic semacam itu.
+- Linux (unit): fallback order, breaker transitions with a fake clock, providers not called while their indicators are off, interval limits, unit conversion (mW→W, kHz→MHz).
+- Protocol: offsets and sizes locked with `const assert`; golden vectors for the frame and the control messages; seqlock with fake writers (stable, changing in the middle of a copy, writing all the time); stale heartbeat; wrong version and magic; unknown ids and NaN dropped.
+- Windows CI: opening and closing PDH 1000× with a stable `GetProcessHandleCount`; missing NVML yields `Unavailable`; SHM + pipe roundtrip with a fake helper in Rust.
+- Helper: xUnit for the golden vectors, the encoder, the control messages and the sensor mapping rules (`dotnet test helper/SerenityDock.HwHelper.Tests`), run in Windows CI.
+- Manual: `sd-probe` prints every indicator with its source on the user's PC.
+- A panic on the sensor thread is caught and its provider disabled; the app's panic hook recognises the `sd-sensors` thread and does not restore the taskbar for such a panic.

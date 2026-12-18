@@ -9,6 +9,7 @@
 pub mod backdrop;
 pub mod config;
 pub mod geometry;
+pub mod i18n;
 pub mod mini;
 pub mod notch;
 pub mod paths;
@@ -17,6 +18,7 @@ pub mod settings_ui;
 pub mod spring;
 pub mod style;
 pub mod taskbar;
+pub mod tooltip;
 pub mod tray;
 
 /// Product name as shown to users.
