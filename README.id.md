@@ -2,7 +2,7 @@
 
 <img src="docs/assets/logo.png" width="120" alt="Logo Serenity Dock">
 
-# Serenity Dock
+# Serenity Dock (PENDING/ON HOLD)
 
 Notch dinamis dan taskbar untuk Windows 10 dan 11, ditulis dalam Rust native.
 
