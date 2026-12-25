@@ -2,7 +2,7 @@
 
 <img src="docs/assets/logo.png" width="120" alt="Serenity Dock logo">
 
-# Serenity Dock
+# Serenity Dock (PENDING/ON HOLD)
 
 A dynamic notch and taskbar for Windows 10 and 11, written in native Rust.
 
